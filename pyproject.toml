@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "legion-spectrum-control"
+version = "0.1.0"
+description = "CLI and web UI for per-key lighting on Lenovo Legion Gen 10 Spectrum keyboards"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pylint>=4.0",
+]
+
+[project.scripts]
+spectrum-ctl = "cli.spectrum_ctl:main"
+spectrum-web = "web.spectrum_web:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pages = ["*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"
