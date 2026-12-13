@@ -65,3 +65,16 @@
   Only the arrow and numpad positions are certain. Registered in
   `models/registry.py`. Headless Firefox render with `LEGION_MODEL_PID=C195`:
   24 tiles, no perimeter/logo controls, only layout-independent presets.
+- 24-zone visual, from other tools: Lenovo Legion Toolkit
+  (`SpectrumKeyboard24ZoneControl.xaml`), legion-control-linux (048d:c195)
+  and LOQ-24-zone-RGB-controller all treat the 24 zones as equal-width,
+  full-height vertical strips, left to right. The C195 model is now a 24 x 1
+  strip grid plus a new `Backdrop` (key outlines, not LEDs) reusing the Pro 7
+  key geometry, which matches the LOQ controller's keyboard picture. The web
+  UI draws the keys faintly, stretches the strips over them and tints each
+  key with its strip's colour; zone numbers sit in a band above the keys.
+  Open question: both tools use codes 0x0001-0x0018, while this model uses
+  0x0001-0x0014 + 0x0016-0x0019; to be checked with `keys 0x0015:red` and
+  `keys 0x0019:red` on the laptop. With equal strips the arrows fall under
+  zones 16-18, one off from the `arrows` group (17-19), which fits either
+  numbering being off by one.

@@ -71,6 +71,29 @@ class Key:  # pylint: disable=too-many-instance-attributes
 
 
 @dataclass(frozen=True)
+class KeyOutline:
+    """A physical key drawn for orientation only; it is not an LED."""
+    label: str
+    col: int
+    col_span: int
+    row: int
+    row_span: int
+
+
+@dataclass(frozen=True)
+class Backdrop:
+    """Physical key layout drawn faintly under a zoned keyboard's tiles.
+
+    Zone-lit keyboards (e.g. 24-zone) have far fewer LEDs than keys. The web
+    UI stretches the model's zone grid over this outline, so each zone shows
+    which keys it covers.
+    """
+    grid_cols: int
+    grid_rows: int
+    keys: list[KeyOutline]
+
+
+@dataclass(frozen=True)
 class KeyboardModel:
     """Everything needed to talk to and visualize one laptop's lighting hardware."""
     pid: str                        # USB product ID, e.g. 'C195'
@@ -79,6 +102,7 @@ class KeyboardModel:
     groups: dict[str, list[str]] = field(default_factory=dict)  # 'wasd' -> ['w','a','s','d']
     grid_cols: int = 0
     grid_rows: int = 0
+    backdrop: Backdrop | None = None   # key outlines under zone tiles, if zoned
 
     def __post_init__(self):
         names = [k.name for k in self.keys]

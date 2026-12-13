@@ -4,7 +4,9 @@ The page draws its grid, perimeter strips and zone controls from this
 payload instead of keeping its own copy of any laptop's layout.
 """
 
-from models.base import ZONE_ALL, KeyboardModel
+from dataclasses import asdict
+
+from models.base import ZONE_ALL, Backdrop, KeyboardModel
 from models.registry import get_model_for_detected_pid
 from utils.hid_helpers import detect_spectrum_device
 
@@ -40,4 +42,16 @@ def model_payload(model: KeyboardModel) -> dict:
             }
             for k in model.keys
         ],
+        'backdrop': _backdrop_payload(model.backdrop),
+    }
+
+
+def _backdrop_payload(backdrop: Backdrop | None) -> dict | None:
+    """Key outlines drawn under a zoned keyboard's tiles, or None."""
+    if backdrop is None:
+        return None
+    return {
+        'grid_cols': backdrop.grid_cols,
+        'grid_rows': backdrop.grid_rows,
+        'keys': [asdict(k) for k in backdrop.keys],
     }
