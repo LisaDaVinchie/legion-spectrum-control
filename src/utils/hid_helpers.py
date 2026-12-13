@@ -2,6 +2,7 @@ import os
 import glob
 import fcntl
 import array
+from dataclasses import dataclass
 
 from utils.constants import SUPPORTED_PIDS
 
@@ -9,23 +10,36 @@ REPORT_SIZE = 960
 HIDIOCSFEATURE = lambda size: 0xC0004806 | (size << 16)
 HIDIOCGFEATURE = lambda size: 0xC0004807 | (size << 16)
 
-def is_pid_supported(uevent: str) -> bool:
-    """Check if the machine PID is in the supported list
+def supported_pid_in(uevent: str) -> str | None:
+    """Return the supported PID named in a hidraw uevent, or None.
 
     Args:
         uevent (str): device udev event string
 
     Returns:
-        bool: true if one supported PID is in the udev event, false otherwise
+        str | None: the matching entry of SUPPORTED_PIDS, upper case
     """
+    upper = uevent.upper()
     for pid in SUPPORTED_PIDS:
-        if pid in uevent.upper():
-            return True
+        if pid in upper:
+            return pid
+    return None
 
-    return False
 
-def find_spectrum_device():
-    """Find hidraw for 048d:c197 (ITE 8258) — the Spectrum protocol responder."""
+def is_pid_supported(uevent: str) -> bool:
+    """Check if the machine PID is in the supported list."""
+    return supported_pid_in(uevent) is not None
+
+
+@dataclass(frozen=True)
+class SpectrumDevice:
+    """A detected Spectrum controller: its /dev node and USB product ID."""
+    path: str
+    pid: str
+
+
+def detect_spectrum_device() -> SpectrumDevice | None:
+    """Find the hidraw node of the ITE 8258 Spectrum responder (048d:<pid>)."""
     for hidraw in sorted(glob.glob('/sys/class/hidraw/hidraw*')):
         name = os.path.basename(hidraw)
         try:
@@ -34,16 +48,23 @@ def find_spectrum_device():
             if '048D' not in uevent.upper():
                 continue
 
-            if not is_pid_supported(uevent):
+            pid = supported_pid_in(uevent)
+            if pid is None:
                 continue
 
             with open(f'{hidraw}/device/report_descriptor', 'rb') as f:
                 desc = f.read()
             if b'\x06\x89\xff' in desc:
-                return f'/dev/{name}'
+                return SpectrumDevice(f'/dev/{name}', pid)
         except (IOError, OSError):
             continue
     return None
+
+
+def find_spectrum_device() -> str | None:
+    """Path of the Spectrum hidraw node, or None when there is none."""
+    device = detect_spectrum_device()
+    return device.path if device else None
 
 
 def set_feature(dev, data):

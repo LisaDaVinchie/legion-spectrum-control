@@ -3,7 +3,7 @@ from effects.builder import (
     send_effects,
 )
 
-from models.legion_pro7_16iax10h import ZONES
+from models.base import KeyboardModel
 
 from utils.protocol_operations import get_profile
 # ---------------------------------------------------------------------------
@@ -47,18 +47,20 @@ DIRECTIONS = {
 # ---------------------------------------------------------------------------
 # High-level commands
 # ---------------------------------------------------------------------------
-def _resolve_zone_keys(zone_name):
-    """Resolve a zone name to a list of keycodes."""
-    if zone_name in ZONES:
-        return ZONES[zone_name]
+def resolve_zone_keys(model: KeyboardModel, zone_name: str) -> list[int]:
+    """Resolve a zone name, or comma-separated zone names, to keycodes."""
+    zones = model.zone_codes
+    if zone_name in zones:
+        return zones[zone_name]
     # Allow comma-separated zone names: "keyboard,logo"
     keys = []
     for z in zone_name.split(','):
         z = z.strip()
-        if z in ZONES:
-            keys.extend(ZONES[z])
+        if z in zones:
+            keys.extend(zones[z])
         else:
-            raise ValueError(f"Unknown zone: {z}. Valid: {', '.join(ZONES.keys())}")
+            raise ValueError(f"Unknown zone: {z}. Valid for {model.display_name}: "
+                             f"{', '.join(zones)}")
     return keys
 
 
@@ -92,7 +94,8 @@ def parse_color(s):
     raise ValueError(f"Invalid color: {s}. Use name, R,G,B, or #RRGGBB")
 
 
-def cmd_preset(dev, name, zones, colors, speed=2, direction=0, clockwise=0):
+def cmd_preset(dev, model, name, zones, colors, *,  # pylint: disable=too-many-arguments
+               speed=2, direction=0, clockwise=0):
     """Apply a named effect preset to the given zones."""
     profile = get_profile(dev)
 
@@ -104,7 +107,7 @@ def cmd_preset(dev, name, zones, colors, speed=2, direction=0, clockwise=0):
     effect_no = 1
 
     for zone_name in zones:
-        keys = _resolve_zone_keys(zone_name)
+        keys = resolve_zone_keys(model, zone_name)
         zone_colors = colors if colors else []
         # For static with no color specified, default white
         if name == 'static' and not zone_colors:
@@ -118,7 +121,7 @@ def cmd_preset(dev, name, zones, colors, speed=2, direction=0, clockwise=0):
     send_effects(dev, profile, effects)
 
 
-def cmd_multi(dev, zone_specs):
+def cmd_multi(dev, model, zone_specs):
     """Apply different effects/colors to different zones at once.
     zone_specs is a list of (zone, effect_name, colors, speed, direction, clockwise).
     """
@@ -128,7 +131,7 @@ def cmd_multi(dev, zone_specs):
 
     for zone_name, ename, colors, speed, direction, clockwise in zone_specs:
         etype = EFFECTS[ename]
-        keys = _resolve_zone_keys(zone_name)
+        keys = resolve_zone_keys(model, zone_name)
         effects.append(build_effect(
             effect_no, etype, colors, keys,
             speed=speed, direction=direction, clockwise=clockwise,

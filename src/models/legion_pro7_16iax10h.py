@@ -22,7 +22,7 @@ UNCERTAIN — please confirm on real hardware if you get the chance:
             positioned where a right-Ctrl or context-menu key would sit.
 """
 
-from .base import Key, KeyboardModel, ZONE_KEYBOARD, ZONE_PERIMETER
+from .base import Key, KeyboardModel, ZONE_KEYBOARD, ZONE_LOGO, ZONE_PERIMETER
 
 _KEYBOARD_KEYS = [
     # --- Row 1: function row ---
@@ -185,7 +185,7 @@ _LOGO_KEY = [
     # it is not a universal zone every laptop has. The 15IRX10, for
     # instance, has a power-button LED here instead ('power_button'), not
     # a lid logo.
-    Key('logo', 0x05DD, 'logo'),
+    Key('logo', 0x05DD, ZONE_LOGO),
 ]
 
 _GROUPS = {
@@ -209,12 +209,3 @@ MODEL = KeyboardModel(
     grid_cols=74,
     grid_rows=7,
 )
-
-ALL_KEY  = 0x0065  # special "all lights" code
-
-ZONES = {
-    'keyboard':  [k.code for k in _KEYBOARD_KEYS],
-    'perimeter': [k.code for k in _PERIMETER_KEYS],
-    'logo':      [_LOGO_KEY[0].code],
-    'all':       [ALL_KEY],
-}

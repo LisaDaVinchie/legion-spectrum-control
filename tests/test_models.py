@@ -2,7 +2,7 @@
 
 import pytest
 
-from models.base import ZONE_KEYBOARD, ZONE_PERIMETER, Key, KeyboardModel
+from models.base import ALL_KEY, ZONE_KEYBOARD, ZONE_PERIMETER, Key, KeyboardModel
 from models.registry import (
     ENV_OVERRIDE_VAR, UnknownModelError, get_model, get_model_for_detected_pid,
 )
@@ -43,3 +43,15 @@ def test_model_rejects_group_with_unknown_key():
     keys = [Key("a", 0x0001, ZONE_PERIMETER)]
     with pytest.raises(ValueError):
         KeyboardModel(pid="X", display_name="X", keys=keys, groups={"g": ["zz"]})
+
+
+def test_get_model_without_device_or_override_raises(monkeypatch):
+    monkeypatch.delenv(ENV_OVERRIDE_VAR, raising=False)
+    with pytest.raises(UnknownModelError, match=ENV_OVERRIDE_VAR):
+        get_model_for_detected_pid(None)
+
+
+def test_zone_codes_lists_only_zones_the_model_has():
+    keys = [Key("a", 0x0001, ZONE_PERIMETER), Key("b", 0x0002, ZONE_PERIMETER)]
+    model = KeyboardModel(pid="X", display_name="X", keys=keys)
+    assert model.zone_codes == {ZONE_PERIMETER: [0x0001, 0x0002], "all": [ALL_KEY]}

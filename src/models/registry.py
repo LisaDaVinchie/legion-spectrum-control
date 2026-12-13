@@ -34,13 +34,20 @@ ENV_OVERRIDE_VAR = 'LEGION_MODEL_PID'
 
 class UnknownModelError(Exception):
     """Raised when a PID doesn't correspond to any registered model."""
-    def __init__(self, pid: str):
+    def __init__(self, pid: str | None):
         known = ', '.join(sorted(_MODELS_BY_PID)) or '(none registered)'
-        super().__init__(
-            f"No KeyboardModel registered for PID '{pid}'. "
-            f"Known PIDs: {known}. If this is a new laptop, add a model "
-            f"module for it and register it in models/registry.py."
-        )
+        if pid is None:
+            message = (
+                f"No Spectrum device detected and {ENV_OVERRIDE_VAR} is not set. "
+                f"Set it to one of: {known}."
+            )
+        else:
+            message = (
+                f"No KeyboardModel registered for PID '{pid}'. "
+                f"Known PIDs: {known}. If this is a new laptop, add a model "
+                f"module for it and register it in models/registry.py."
+            )
+        super().__init__(message)
         self.pid = pid
 
 
@@ -57,13 +64,15 @@ def known_pids() -> list[str]:
     return sorted(_MODELS_BY_PID)
 
 
-def get_model_for_detected_pid(detected_pid: str) -> KeyboardModel:
+def get_model_for_detected_pid(detected_pid: str | None) -> KeyboardModel:
     """Resolve a model, honoring the LEGION_MODEL_PID override if set.
 
     `detected_pid` is whatever PID was actually read from the hardware's
-    uevent. If LEGION_MODEL_PID is set in the environment, it takes
-    precedence over the detected value.
+    uevent, or None when no device was found. If LEGION_MODEL_PID is set in
+    the environment, it takes precedence over the detected value.
     """
     override = os.environ.get(ENV_OVERRIDE_VAR)
     pid = override.strip() if override else detected_pid
+    if pid is None:
+        raise UnknownModelError(None)
     return get_model(pid)

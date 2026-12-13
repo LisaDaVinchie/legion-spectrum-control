@@ -15,13 +15,14 @@ Zones:
 
 import sys
 
-from models.legion_pro7_16iax10h import ZONES
-from models import get_model_for_detected_pid
+from models.base import ZONE_LOGO
+from models.registry import UnknownModelError, get_model_for_detected_pid
 from utils.protocol_operations import (
     get_brightness, set_brightness,
     set_profile, set_profile_default, set_logo_status
 )
 from utils.cli_helpers import format_keymap, open_device, resolve_key
+from utils.hid_helpers import detect_spectrum_device
 from utils.checks import get_info, status
 
 from effects.commands import (
@@ -30,8 +31,6 @@ from effects.commands import (
     DIRECTIONS, EFFECTS
 )
 from effects.presets import (white, stealth, rgb, lights_on, lights_off)
-
-keyboard_model = get_model_for_detected_pid('C197')
 
 
 # ---------------------------------------------------------------------------
@@ -98,34 +97,45 @@ def main():
 
     cmd = sys.argv[1].lower()
 
+    device = detect_spectrum_device()
+    try:
+        model = get_model_for_detected_pid(device.pid if device else None)
+    except UnknownModelError as e:
+        print(f"ERROR: {e}")
+        sys.exit(1)
+    zones = model.zone_codes
+
     if cmd == 'keymap':
         # Pure lookup: no device needed.
-        print(format_keymap(keyboard_model, ZONES))
+        print(format_keymap(model))
         return
 
-    dev = open_device()
+    if device is None:
+        print("ERROR: Spectrum device not found (048d, ITE 8258)")
+        sys.exit(1)
+    dev = open_device(device.path)
 
     try:
         if cmd == 'white':
-            white(dev)
+            white(dev, model)
             return
 
         if cmd == 'rgb':
-            rgb(dev)
+            rgb(dev, model)
             return
 
         if cmd == 'stealth':
-            stealth(dev)
+            stealth(dev, model)
             return
         if cmd == 'status':
-            status(dev)
+            status(dev, model)
 
         elif cmd == 'off':
             lights_off(dev)
             print("All lights off")
 
         elif cmd == 'on':
-            lights_on(dev)
+            lights_on(dev, model)
             print("All lights on: full white, max brightness")
 
         elif cmd == 'brightness':
@@ -144,12 +154,15 @@ def main():
             print(f"Profile {n} reset to default")
 
         elif cmd == 'logo':
+            if ZONE_LOGO not in model.zones:
+                print(f"{model.display_name} has no lid logo LED")
+                sys.exit(1)
             on = sys.argv[2].lower() in ('on', '1', 'true', 'yes')
             set_logo_status(dev, on)
             print(f"Logo: {'on' if on else 'off'}")
 
         elif cmd == 'info':
-            get_info(dev)
+            get_info(dev, model)
 
         elif cmd == 'preset':
             # preset EFFECT [zone1 zone2 ...] [color1 color2 ...] [--speed N] [--dir DIR]
@@ -159,7 +172,7 @@ def main():
                 sys.exit(1)
 
             effect_name = args[0].lower()
-            zones = []
+            target_zones = []
             colors = []
             speed = 2
             direction = 0
@@ -184,27 +197,28 @@ def main():
                     clockwise = 2
                     i += 1
                     continue
-                elif a in ZONES or ',' in a and all(p.strip() in ZONES for p in a.split(',')):
-                    zones.append(a)
+                elif a in zones or ',' in a and all(p.strip() in zones for p in a.split(',')):
+                    target_zones.append(a)
                 else:
                     try:
                         colors.append(parse_color(a))
                     except ValueError:
                         # Maybe it's a zone
-                        if a in ZONES:
-                            zones.append(a)
+                        if a in zones:
+                            target_zones.append(a)
                         else:
                             print(f"Unknown argument: {a}")
                             sys.exit(1)
                 i += 1
 
-            if not zones:
-                zones = ['all']
+            if not target_zones:
+                target_zones = ['all']
 
-            cmd_preset(dev, effect_name, zones, colors, speed, direction, clockwise)
+            cmd_preset(dev, model, effect_name, target_zones, colors,
+                       speed=speed, direction=direction, clockwise=clockwise)
             if get_brightness(dev) == 0:
                 set_brightness(dev, 3)
-            print(f"{effect_name} on {', '.join(zones)}")
+            print(f"{effect_name} on {', '.join(target_zones)}")
 
         elif cmd == 'multi':
             # multi zone1:effect:color1,color2 zone2:effect:color ...
@@ -228,7 +242,7 @@ def main():
                     speed = int(parts[3])
                 specs.append((zone_name, ename, colors, speed, 0, 0))
 
-            cmd_multi(dev, specs)
+            cmd_multi(dev, model, specs)
             if get_brightness(dev) == 0:
                 set_brightness(dev, 3)
             zones_str = ', '.join(s[0] for s in specs)
@@ -242,7 +256,7 @@ def main():
                 if len(parts) != 2:
                     print(f"Invalid: {arg}. Use KEY:COLOR (e.g. wasd:red)")
                     sys.exit(1)
-                keycodes = resolve_key(parts[0], keyboard_model)
+                keycodes = resolve_key(parts[0], model)
                 color = parse_color(parts[1])
                 for kc in keycodes:
                     key_colors[kc] = color

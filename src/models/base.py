@@ -21,6 +21,11 @@ from functools import cached_property
 # via the `zones` property below.
 ZONE_KEYBOARD = 'keyboard'
 ZONE_PERIMETER = 'perimeter'
+ZONE_LOGO = 'logo'
+
+# Pseudo-zone and keycode the Spectrum protocol uses for "every LED".
+ZONE_ALL = 'all'
+ALL_KEY = 0x0065
 
 
 @dataclass(frozen=True)
@@ -97,10 +102,19 @@ class KeyboardModel:
         return {k.code: k for k in self.keys}
 
     @cached_property
-    def zones(self) -> dict[str]:
+    def zones(self) -> set[str]:
         """Which zone names this specific model actually has. Use this
         instead of assuming any zone (even 'logo') exists universally."""
         return {k.zone for k in self.keys}
+
+    @cached_property
+    def zone_codes(self) -> dict[str, list[int]]:
+        """Zone name -> keycodes, in key order, plus the 'all' pseudo-zone."""
+        codes: dict[str, list[int]] = {}
+        for k in self.keys:
+            codes.setdefault(k.zone, []).append(k.code)
+        codes[ZONE_ALL] = [ALL_KEY]
+        return codes
 
     # -- convenience accessors ------------------------------------------------
 

@@ -35,3 +35,14 @@
 - Not done: renaming the generic top-level packages (`utils`, `models`, ...)
   under one namespace package, because CLAUDE.md prescribes one package per
   stage under `src/` with shared code in `src/utils/`.
+
+## 2026-12-13 — 24-zone keyboard support (branch `support_24_zone`)
+
+- Step 1, model-driven backend: `detect_spectrum_device()` returns the
+  hidraw path and the USB PID, and the CLI resolves the `KeyboardModel` from
+  it (`LEGION_MODEL_PID` still overrides). Zone tables come from the new
+  `KeyboardModel.zone_codes` (zones the model has, plus `all`), so
+  `effects`, `utils` and `cli` no longer import the Pro 7 module. Presets
+  skip zones the model lacks; `logo`, `info` and `status` skip the logo on
+  models without one. `cmd_preset` takes speed/direction/clockwise as
+  keywords.
