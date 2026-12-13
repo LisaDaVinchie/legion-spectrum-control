@@ -12,7 +12,7 @@ specific model regardless of what's actually plugged in. Useful for
 developing/debugging a model's key data without the physical laptop in
 front of you, e.g.:
 
-    LEGION_MODEL_PID=C195 python3 -m cli.spectrum_ctl keymap  # from src/
+    LEGION_MODEL_PID=C197 python3 -m cli.spectrum_ctl keymap  # from src/
 
 get_model_for_detected_pid() checks this override first, falling back to
 the PID actually read from hardware.

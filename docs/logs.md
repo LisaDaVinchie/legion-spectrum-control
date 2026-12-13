@@ -22,3 +22,16 @@
   `utils.cli_helpers.format_keymap`, and `keymap` no longer opens the HID
   device, so it works without the laptop (e.g. with `LEGION_MODEL_PID`).
   6 new tests in `tests/test_cli_helpers.py`.
+- Web server: the live-preview HID writes moved to `web/hid_preview.py` and
+  now reuse `utils.hid_helpers`, `utils.protocol_operations` and
+  `effects.builder` instead of an inline copy. Byte output unchanged
+  (regression tests in `tests/test_hid_preview.py`), except a colorless
+  `static` group now uses color mode 0x00, like the CLI.
+- Added CI (`.github/workflows/ci.yml`): pylint `--errors-only` and pytest on
+  Python 3.10 and 3.13.
+- README restructured to the house style via `readme-writer`, with the
+  generator annotations rewritten for this repository. Test badges from
+  pytest-local-badge are left out until that tool is adopted.
+- Not done: renaming the generic top-level packages (`utils`, `models`, ...)
+  under one namespace package, because CLAUDE.md prescribes one package per
+  stage under `src/` with shared code in `src/utils/`.
