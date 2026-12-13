@@ -13,7 +13,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from models.registry import UnknownModelError
 from web.hid_preview import send_effect_groups, send_static_keys
+from web.model_payload import detected_model, model_payload
 
 PORT = 5555
 SRC_DIR = Path(__file__).resolve().parent.parent
@@ -75,6 +77,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     v = read_sysfs(hwmon + f'temp{i}_input')
                     data[key] = round(int(v) / 1000, 1) if v and v.isdigit() else None
             self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps(data).encode())
+        elif self.path == '/model':
+            try:
+                status, data = 200, model_payload(detected_model())
+            except UnknownModelError as e:
+                status, data = 503, {'error': str(e)}
+            self.send_response(status)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
             self.wfile.write(json.dumps(data).encode())

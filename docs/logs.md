@@ -46,3 +46,13 @@
   skip zones the model lacks; `logo`, `info` and `status` skip the logo on
   models without one. `cmd_preset` takes speed/direction/clockwise as
   keywords.
+- Step 2, web UI from the model: new `GET /model` (`web/model_payload.py`)
+  returns the detected model's keys (with grid position and label), zones and
+  groups. `index.html` no longer hardcodes the Pro 7: grid, perimeter strips,
+  calibration list and key names come from `/model`; controls marked
+  `data-requires-zone` hide when the model lacks the zone; zone chips are
+  generated; `multi` commands drop absent zones; gaming and creative-app
+  presets name keys instead of raw codes and hide unless the model has every
+  key they use. `Key` gained an optional `label` (Pro 7 labels moved from the
+  page into the model). Checked: the presets map to the same 280 Pro 7
+  keycodes as before, and a headless Firefox render matches the old page.

@@ -372,7 +372,7 @@
                 <span class="status-label">Profile</span>
                 <span class="status-value" id="st-profile">-</span>
             </div>
-            <div class="status-row">
+            <div class="status-row" data-requires-zone="logo">
                 <span class="status-label">Logo</span>
                 <span class="status-value" id="st-logo">-</span>
             </div>
@@ -381,7 +381,7 @@
                 <input type="range" id="brightness-slider" min="0" max="9" value="3">
                 <span class="val" id="brightness-val">3</span>
             </div>
-            <div class="toggle" onclick="toggleLogo()">
+            <div class="toggle" onclick="toggleLogo()" data-requires-zone="logo">
                 <div class="toggle-switch" id="logo-toggle"></div>
                 <span style="color: var(--dim); font-size: 0.9rem;">LEGION logo</span>
             </div>
@@ -395,14 +395,14 @@
                 <button class="btn" onclick="run('stealth')">All Off</button>
                 <button class="btn" onclick="run('white')">White Keys</button>
                 <button class="btn" onclick="run('rgb')">Rainbow</button>
-                <button class="btn" onclick="run('multi keyboard:static:white perimeter:static:blue')">White + Blue
+                <button class="btn" data-requires-zone="perimeter" onclick="run('multi keyboard:static:white perimeter:static:blue')">White + Blue
                     Edge</button>
-                <button class="btn" onclick="run('multi keyboard:static:white perimeter:static:red')">White + Red
+                <button class="btn" data-requires-zone="perimeter" onclick="run('multi keyboard:static:white perimeter:static:red')">White + Red
                     Edge</button>
                 <button class="btn" onclick="run('multi keyboard:rain:cyan perimeter:static:off')">Cyan Rain</button>
                 <button class="btn" onclick="run('multi keyboard:color-wave:red,orange perimeter:static:off')">Lava
                     Keys</button>
-                <button class="btn" onclick="run('multi keyboard:static:off perimeter:rainbow-wave')">Edge
+                <button class="btn" data-requires-zone="perimeter" onclick="run('multi keyboard:static:off perimeter:rainbow-wave')">Edge
                     Rainbow</button>
                 <button class="btn" onclick="run('multi keyboard:type:cyan perimeter:static:off')">Type Glow</button>
                 <button class="btn"
@@ -433,11 +433,8 @@
             </div>
 
             <label style="color: var(--dim); font-size: 0.9rem;">Zones</label>
-            <div class="zone-select" id="zone-select">
-                <span class="zone-chip selected" data-zone="keyboard" onclick="toggleZone(this)">Keyboard</span>
-                <span class="zone-chip" data-zone="perimeter" onclick="toggleZone(this)">Perimeter</span>
-                <span class="zone-chip" data-zone="logo" onclick="toggleZone(this)">Logo</span>
-            </div>
+            <!-- Filled from the keyboard model by applyModelToPage() -->
+            <div class="zone-select" id="zone-select"></div>
 
             <div id="color-controls">
                 <div class="color-row" id="color1-row">
@@ -534,8 +531,8 @@
         <!-- Multi-Zone -->
         <div class="card">
             <h2>Multi-Zone Builder</h2>
-            <p style="color: var(--dim); font-size: 0.8rem; margin-bottom: 0.8rem;">Set different effects for keyboard,
-                perimeter, and logo independently.</p>
+            <p style="color: var(--dim); font-size: 0.8rem; margin-bottom: 0.8rem;">Set a different effect for each
+                lighting zone.</p>
 
             <div style="margin-bottom: 0.8rem;">
                 <label style="color: var(--dim); font-size: 0.85rem;">Keyboard</label>
@@ -554,7 +551,7 @@
                     <input type="color" id="mz-kb-color" value="#ffffff">
                 </div>
             </div>
-            <div style="margin-bottom: 0.8rem;">
+            <div style="margin-bottom: 0.8rem;" data-requires-zone="perimeter">
                 <label style="color: var(--dim); font-size: 0.85rem;">Perimeter</label>
                 <div style="display:flex; gap:0.5rem; margin-top:0.3rem;">
                     <select id="mz-pr-effect" style="flex:1;">
@@ -569,7 +566,7 @@
                     <input type="color" id="mz-pr-color" value="#000000">
                 </div>
             </div>
-            <div style="margin-bottom: 0.8rem;">
+            <div style="margin-bottom: 0.8rem;" data-requires-zone="logo">
                 <label style="color: var(--dim); font-size: 0.85rem;">Logo</label>
                 <div style="display:flex; gap:0.5rem; margin-top:0.3rem;">
                     <select id="mz-lo-effect" style="flex:1;">
@@ -587,7 +584,7 @@
 
     <!-- Keyboard Visualizer — full width below the grid -->
     <div class="card" style="margin-top:1rem;" id="keyboard-card">
-        <h2>Per-Key RGB</h2>
+        <h2>Per-Key RGB <span id="model-name" style="color:var(--dim);font-weight:normal;"></span></h2>
 
         <div style="display:flex; gap:25px; align-items:flex-start;">
 
@@ -747,7 +744,7 @@
                 <button class="btn" style="width:100%;margin-top:0.5rem;border-color:#ff8800;font-size:0.72rem;"
                     onclick="startCalibration()">Calibrate Keys</button>
                 <div id="cal-info" style="display:none;margin-top:0.5rem;font-size:0.7rem;color:var(--dim);">
-                    <span id="cal-idx">-</span>/101 — Code: <span id="cal-code">-</span><br>
+                    <span id="cal-idx">-</span>/<span id="cal-total">-</span> — Code: <span id="cal-code">-</span><br>
                     <button class="btn" onclick="calPrev()"
                         style="font-size:0.65rem;padding:0.2rem 0.4rem;">Prev</button>
                     <button class="btn" onclick="calNext()"
@@ -788,8 +785,15 @@
             }
         }
 
+        // Drop the specs of a 'multi' command whose zone the model does not have.
+        function forModel(cmdStr) {
+            if (!MODEL || !cmdStr.startsWith('multi ')) return cmdStr;
+            const specs = cmdStr.split(' ').slice(1).filter(spec => hasZone(spec.split(':')[0]));
+            return 'multi ' + specs.join(' ');
+        }
+
         async function run(cmdStr) {
-            await api(cmdStr);
+            await api(forModel(cmdStr));
             refreshStatus();
         }
 
@@ -908,9 +912,8 @@
             }
             const colorStr = colorList.join(',');
 
-            const allZones = ['keyboard', 'perimeter', 'logo'];
             const parts = [];
-            for (const z of allZones) {
+            for (const z of MODEL_ZONES) {
                 if (zones.includes(z)) {
                     if (colorStr) {
                         parts.push(z + ':' + effect + ':' + colorStr + ':' + speed);
@@ -932,8 +935,10 @@
             const loEffect = document.getElementById('mz-lo-effect').value;
             const loColor = document.getElementById('mz-lo-color').value;
 
-            const cmd = `multi keyboard:${kbEffect}:${kbColor} perimeter:${prEffect}:${prColor} logo:${loEffect}:${loColor}`;
-            await run(cmd);
+            const specs = [`keyboard:${kbEffect}:${kbColor}`];
+            if (hasZone('perimeter')) specs.push(`perimeter:${prEffect}:${prColor}`);
+            if (hasZone('logo')) specs.push(`logo:${loEffect}:${loColor}`);
+            await run('multi ' + specs.join(' '));
         }
 
         // Hardware Monitor
@@ -955,190 +960,62 @@
         // Per-Key Keyboard Visualizer
         // =========================================================================
 
-        // Perimeter and logo keycodes (needed to send everything in one shot)
-        const PERIM_CODES = [
-            0x03e9, 0x03ea, 0x03eb, 0x03ec, 0x03ed, 0x03ee, 0x03ef,
-            0x03f0, 0x03f1, 0x03f2, 0x03f3, 0x03f4, 0x03f5, 0x03f6,
-            0x03f7, 0x03f8, 0x03f9, 0x03fa,
-            0x01f5, 0x01f6, 0x01f7, 0x01f8, 0x01f9, 0x01fa,
-            0x01fb, 0x01fc, 0x01fd, 0x01fe,
-        ];
-        const LOGO_CODE = 0x05DD;
-
-        // CSS Grid keyboard layout for Legion Pro 7 16IAX10H.
-        // Each 1u key = 4 sub-columns. Numpad keys ~0.75u = 3 sub-cols.
-        // Gap between main block and numpad = ~0.7u = 3 sub-cols.
+        // Pixel sizes of the visualizer.
         const K = 53;  // 1u key width in px
         const G = 3;   // inter-key gap px
-        const GG = 12; // group gap px (F-row clusters)
         const KH = 48; // key height px
-        const NK = 34; // numpad key width px (~0.75u)
 
-        // Sub-column width: K/4 = 11.5px. We use fractional fr units in CSS grid.
-        // Main area: widest row is row 1 (15u total key width) = 60 sub-cols
-        // Group gaps in F-row: 4 gaps of ~GG each ≈ 0.87u each ≈ 3.5 sub-cols, we round
-        // Total main sub-cols = 60 (keys) + some gap cols
-        // Numpad: 4 keys * 3 sub-cols = 12, plus gap cols between = 15 sub-cols
-        // Gap between main and numpad: 3 sub-cols
-        // We define the grid precisely per-key using grid-column start/span.
+        // Layout, zones and key names come from the server's keyboard model
+        // (GET /model), so the page works with every registered laptop.
+        let MODEL = null;
+        let MODEL_ZONES = [];    // zone names the model has, e.g. ['keyboard', 'perimeter', 'logo']
+        let KB_KEYS = [];        // [label, code, gridCol, gridColSpan, gridRow, gridRowSpan]
+        let GRID_COLS = 0;
+        let GRID_ROWS = 0;
+        let KB = [];             // keyboard rows, left to right: [[label, code], ...]
+        let PERIM_ABOVE = [];    // perimeter strips drawn above the keyboard: [[code, label], ...]
+        let PERIM_BELOW = [];    // perimeter strips drawn below it (names containing 'front')
+        let PERIM_CODES = [];
+        let LOGO_CODE = null;
+        let KC = {};             // key name -> keycode
+        let ALL_CODES = [];      // keyboard-zone keycodes, for calibration
 
-        // Keyboard data: each entry is [label, code, gridCol, gridColSpan, gridRow, gridRowSpan]
-        // gridCol and gridColSpan are in sub-column units (1 sub-col ≈ 11.5px)
-        // gridRow is 1-indexed row in the CSS grid
-        // Right-side column alignment:
-        // Col 57-60: Del end | Bksp end | \ end | Enter end | Shift end | (blank) | → end
-        // Col 62-64: Home | NumLk | 7 | 4 | 1 | 0
-        // Col 65-67: End | / | 8 | 5 | 2 | 0-cont
-        // Col 68-70: PgUp | * | 9 | 6 | 3 | .
-        // Col 71-73: PgDn | - | +(tall) | +cont | Ent(tall) | Ent-cont
-        const KB_KEYS = [
-            // --- Row 0: F-key row ---
-            ['Esc', 0x0001, 1, 4, 1, 1],
-            ['F1', 0x0002, 6, 3, 1, 1],
-            ['F2', 0x0003, 9, 4, 1, 1],
-            ['F3', 0x0004, 13, 3, 1, 1],
-            ['F4', 0x0005, 16, 4, 1, 1],
-            ['F5', 0x0006, 21, 3, 1, 1],
-            ['F6', 0x0007, 24, 4, 1, 1],
-            ['F7', 0x0008, 28, 3, 1, 1],
-            ['F8', 0x0009, 31, 4, 1, 1],
-            ['F9', 0x000a, 36, 3, 1, 1],
-            ['F10', 0x000b, 39, 4, 1, 1],
-            ['F11', 0x000c, 43, 3, 1, 1],
-            ['F12', 0x000d, 46, 4, 1, 1],
-            ['Ins', 0x000e, 51, 3, 1, 1],
-            ['PrtSc', 0x000f, 54, 3, 1, 1],
-            ['Del', 0x0010, 57, 4, 1, 1],
-            // F-row numpad area: Home End PgUp PgDn
-            ['Home', 0x0011, 62, 3, 1, 1],
-            ['End', 0x0012, 65, 3, 1, 1],
-            ['PgUp', 0x0013, 68, 3, 1, 1],
-            ['PgDn', 0x0014, 71, 3, 1, 1],
+        function hasZone(zone) { return MODEL_ZONES.includes(zone); }
 
-            // --- Row 1: Number row ---
-            ['~', 0x0016, 1, 4, 2, 1],
-            ['1', 0x0017, 5, 4, 2, 1],
-            ['2', 0x0018, 9, 4, 2, 1],
-            ['3', 0x0019, 13, 4, 2, 1],
-            ['4', 0x001a, 17, 4, 2, 1],
-            ['5', 0x001b, 21, 4, 2, 1],
-            ['6', 0x001c, 25, 4, 2, 1],
-            ['7', 0x001d, 29, 4, 2, 1],
-            ['8', 0x001e, 33, 4, 2, 1],
-            ['9', 0x001f, 37, 4, 2, 1],
-            ['0', 0x0020, 41, 4, 2, 1],
-            ['-', 0x0021, 45, 4, 2, 1],
-            ['=', 0x0022, 49, 4, 2, 1],
-            ['Bksp', 0x0038, 53, 8, 2, 1],   // ends at col 60
-            // Numpad: Num / * -
-            ['Num', 0x0026, 62, 3, 2, 1],
-            ['/', 0x0027, 65, 3, 2, 1],
-            ['*', 0x0028, 68, 3, 2, 1],
-            ['\u2212', 0x0029, 71, 3, 2, 1],
+        async function loadModel() {
+            const r = await fetch('/model');
+            const d = await r.json();
+            if (!r.ok) throw new Error(d.error || 'No keyboard model');
+            MODEL = d;
+            MODEL_ZONES = d.zones;
+            GRID_COLS = d.grid_cols;
+            GRID_ROWS = d.grid_rows;
+            KC = Object.fromEntries(d.keys.map(k => [k.name, k.code]));
 
-            // --- Row 2: QWERTY ---
-            ['Tab', 0x0040, 1, 6, 3, 1],
-            ['Q', 0x0042, 7, 4, 3, 1],
-            ['W', 0x0043, 11, 4, 3, 1],
-            ['E', 0x0044, 15, 4, 3, 1],
-            ['R', 0x0045, 19, 4, 3, 1],
-            ['T', 0x0046, 23, 4, 3, 1],
-            ['Y', 0x0047, 27, 4, 3, 1],
-            ['U', 0x0048, 31, 4, 3, 1],
-            ['I', 0x0049, 35, 4, 3, 1],
-            ['O', 0x004a, 39, 4, 3, 1],
-            ['P', 0x004b, 43, 4, 3, 1],
-            ['[', 0x004c, 47, 4, 3, 1],
-            [']', 0x004d, 51, 4, 3, 1],
-            ['\\', 0x004e, 55, 6, 3, 1],   // ends at col 60
-            // Numpad: 7 8 9 +(tall spans 2 rows)
-            ['7', 0x004f, 62, 3, 3, 1],
-            ['8', 0x0050, 65, 3, 3, 1],
-            ['9', 0x0051, 68, 3, 3, 1],
-            ['+', 0x0068, 71, 3, 3, 2],
+            const kbKeys = d.keys.filter(k => k.zone === 'keyboard')
+                .sort((a, b) => a.row - b.row || a.col - b.col);
+            KB_KEYS = kbKeys.map(k => [k.label, k.code, k.col, k.col_span, k.row, k.row_span]);
+            ALL_CODES = kbKeys.map(k => k.code).sort((a, b) => a - b);
+            KB = [];
+            for (let i = 0; i < GRID_ROWS; i++) KB.push([]);
+            for (const k of kbKeys) KB[k.row - 1].push([k.label, k.code]);
 
-            // --- Row 3: Home row ---
-            ['Caps', 0x0055, 1, 7, 4, 1],
-            ['A', 0x006d, 8, 4, 4, 1],
-            ['S', 0x006e, 12, 4, 4, 1],
-            ['D', 0x0058, 16, 4, 4, 1],
-            ['F', 0x0059, 20, 4, 4, 1],
-            ['G', 0x005a, 24, 4, 4, 1],
-            ['H', 0x0071, 28, 4, 4, 1],
-            ['J', 0x0072, 32, 4, 4, 1],
-            ['K', 0x005b, 36, 4, 4, 1],
-            ['L', 0x005c, 40, 4, 4, 1],
-            [';', 0x005d, 44, 4, 4, 1],
-            ["'", 0x005f, 48, 4, 4, 1],
-            ['Enter', 0x0077, 52, 9, 4, 1],   // ends at col 60
-            // Numpad: 4 5 6 (+ spans from above)
-            ['4', 0x0079, 62, 3, 4, 1],
-            ['5', 0x007b, 65, 3, 4, 1],
-            ['6', 0x007c, 68, 3, 4, 1],
-
-            // --- Row 4: Shift row (keycodes shifted 1 position right vs KEY_NAMES) ---
-            ['Shift', 0x006a, 1, 9, 5, 1],
-            ['Z', 0x0082, 10, 4, 5, 1],
-            ['X', 0x0083, 14, 4, 5, 1],
-            ['C', 0x006f, 18, 4, 5, 1],
-            ['V', 0x0070, 22, 4, 5, 1],
-            ['B', 0x0087, 26, 4, 5, 1],
-            ['N', 0x0088, 30, 4, 5, 1],
-            ['M', 0x0073, 34, 4, 5, 1],
-            [',', 0x0074, 38, 4, 5, 1],
-            ['.', 0x0075, 42, 4, 5, 1],
-            ['/', 0x0076, 46, 4, 5, 1],
-            ['Shift', 0x008d, 50, 11, 5, 1],  // ends at col 60
-            // Numpad: 1 2 3 Enter(tall spans 2 rows)
-            ['1', 0x008e, 62, 3, 5, 1],
-            ['2', 0x0090, 65, 3, 5, 1],
-            ['3', 0x0092, 68, 3, 5, 1],
-            ['Ent', 0x00a7, 71, 3, 5, 2],
-
-            // --- Row 5: Bottom row (left side shifted 1 right vs KEY_NAMES) ---
-            ['Ctrl', 0x007f, 1, 6, 6, 1],
-            ['Fn', 0x0080, 7, 4, 6, 1],
-            ['\u2756', 0x0096, 11, 5, 6, 1],
-            ['Alt', 0x0097, 16, 5, 6, 1],
-            ['', 0x0098, 21, 22, 6, 1],
-            ['Alt', 0x009a, 43, 5, 6, 1],
-            ['\u2B22', 0x009b, 48, 5, 6, 1],
-            // Arrow up: same row as bottom
-            ['\u2191', 0x009d, 55, 3, 6, 1],
-            // Numpad: 0(wide) .  (Enter spans from above)
-            ['0', 0x00a3, 62, 6, 6, 1],
-            ['.', 0x00a5, 68, 3, 6, 1],
-
-            // --- Row 7: Arrow left/down/right ---
-            ['\u2190', 0x009c, 52, 3, 7, 1],
-            ['\u2193', 0x009f, 55, 3, 7, 1],
-            ['\u2192', 0x00a1, 58, 3, 7, 1],
-        ];
-
-        // Total grid: 74 sub-columns, 7 rows (6 main + 1 arrow row)
-        const GRID_COLS = 74;
-        const GRID_ROWS = 7;
-
-        // Backward-compatible KB row structure for preset gradient code.
-        // Groups KB_KEYS by grid row into {main:[], num:[]} where main cols < 64, num cols >= 64.
-        // Each entry is [label, code, size] to match old format expected by preset applicator.
-        const KB = [];
-        for (const [label, code, col, colSpan, row, rowSpan] of KB_KEYS) {
-            const ri = row - 1;
-            if (!KB[ri]) KB[ri] = { main: [], num: [] };
-            const entry = [label, code, colSpan / 4];
-            if (col >= 62) KB[ri].num.push(entry);
-            else KB[ri].main.push(entry);
+            // One strip per name prefix (perim_rear_top_1 -> perim_rear_top), in model order.
+            const strips = new Map();
+            for (const k of d.keys.filter(k => k.zone === 'perimeter')) {
+                const prefix = k.name.replace(/_\d+$/, '');
+                if (!strips.has(prefix)) strips.set(prefix, []);
+                strips.get(prefix).push([k.code, k.label]);
+            }
+            PERIM_ABOVE = [];
+            PERIM_BELOW = [];
+            for (const [prefix, leds] of strips) {
+                (prefix.includes('front') ? PERIM_BELOW : PERIM_ABOVE).push(leds);
+            }
+            PERIM_CODES = [...strips.values()].flat().map(([code]) => code);
+            const logo = d.keys.find(k => k.zone === 'logo');
+            LOGO_CODE = logo ? logo.code : null;
         }
-        // Ensure all rows exist
-        for (let i = 0; i < GRID_ROWS; i++) {
-            if (!KB[i]) KB[i] = { main: [], num: [] };
-        }
-
-        // Perimeter LEDs: rear exhaust (top 1-10, bottom 18-11) + front edge (F1-F10)
-        const PERIM_REAR_TOP = [0x03e9, 0x03ea, 0x03eb, 0x03ec, 0x03ed, 0x03ee, 0x03ef, 0x03f0, 0x03f1, 0x03f2];
-        const PERIM_REAR_BOT = [0x03fa, 0x03f9, 0x03f8, 0x03f7, 0x03f6, 0x03f5, 0x03f4, 0x03f3];
-        const PERIM_FRONT = [0x01f5, 0x01f6, 0x01f7, 0x01f8, 0x01f9, 0x01fa, 0x01fb, 0x01fc, 0x01fd, 0x01fe];
 
         const KEY_U = K;
         const KEY_GAP = G;
@@ -1247,19 +1124,18 @@
             // --- Rear exhaust arc (2 rows: top 1-10, bottom 18-11) ---
             const rearWrap = document.createElement('div');
             rearWrap.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:2px;margin-bottom:6px;';
-            let rearIdx = 1;
-            for (const rowCodes of [PERIM_REAR_TOP, PERIM_REAR_BOT]) {
+            for (const strip of PERIM_ABOVE) {
                 const row = document.createElement('div');
                 row.style.cssText = 'display:flex;gap:3px;justify-content:center;';
-                for (const code of rowCodes) {
+                for (const [code, label] of strip) {
                     const led = makePerimLED(code, 54, 18);
                     led.style.cssText += 'font-size:0.6rem;display:flex;align-items:center;justify-content:center;color:#555;';
-                    led.textContent = rearIdx++;
+                    led.textContent = label;
                     row.appendChild(led);
                 }
                 rearWrap.appendChild(row);
             }
-            kb.appendChild(rearWrap);
+            if (PERIM_ABOVE.length) kb.appendChild(rearWrap);
 
             // --- CSS Grid keyboard ---
             const SUB = (K + G) / 4;  // sub-column width including gap share
@@ -1267,7 +1143,7 @@
             grid.style.cssText = `
         display: grid;
         grid-template-columns: repeat(${GRID_COLS}, ${SUB}px);
-        grid-template-rows: repeat(7, ${KH}px);
+        grid-template-rows: repeat(${GRID_ROWS}, ${KH}px);
         gap: ${G}px;
         user-select: none;
     `;
@@ -1287,16 +1163,17 @@
             kb.appendChild(grid);
 
             // --- Front edge LEDs (F1-F10) ---
-            const frontStrip = document.createElement('div');
-            frontStrip.style.cssText = 'display:flex;gap:3px;justify-content:center;margin-top:6px;';
-            let frontIdx = 1;
-            for (const code of PERIM_FRONT) {
-                const led = makePerimLED(code, 50, 18);
-                led.style.cssText += 'font-size:0.6rem;display:flex;align-items:center;justify-content:center;color:#555;';
-                led.textContent = 'F' + frontIdx++;
-                frontStrip.appendChild(led);
+            for (const strip of PERIM_BELOW) {
+                const frontStrip = document.createElement('div');
+                frontStrip.style.cssText = 'display:flex;gap:3px;justify-content:center;margin-top:6px;';
+                for (const [code, label] of strip) {
+                    const led = makePerimLED(code, 50, 18);
+                    led.style.cssText += 'font-size:0.6rem;display:flex;align-items:center;justify-content:center;color:#555;';
+                    led.textContent = label;
+                    frontStrip.appendChild(led);
+                }
+                kb.appendChild(frontStrip);
             }
-            kb.appendChild(frontStrip);
         }
 
         function toggleSelect(keyEl) {
@@ -1417,22 +1294,23 @@
         }
 
         // Gamer Presets
+        // Keys are model key names (KC); a preset whose keys the model lacks is hidden.
         const GAMER_PRESETS = {
             fps: {
                 // WASD bright red, surrounding keys dim red, number row for weapons, shift/ctrl/space utility
                 base: '#000000',
                 keys: {
-                    0x0043: '#ff0000', 0x006d: '#ff0000', 0x006e: '#ff0000', 0x0058: '#ff0000', // WASD
-                    0x0042: '#880000', 0x0044: '#880000', 0x0045: '#880000',  // Q E R
-                    0x0059: '#880000', 0x005a: '#880000',  // F G
-                    0x006a: '#cc3300', // LShift (sprint)
-                    0x0096: '#cc3300', // LCtrl (crouch)
-                    0x0098: '#cc3300', // Space (jump)
-                    0x0040: '#550000', // Tab (scoreboard)
-                    0x0017: '#ff4400', 0x0018: '#ff4400', 0x0019: '#ff4400', 0x001a: '#ff4400', 0x001b: '#ff4400', // 1-5 weapons
-                    0x0082: '#660000', 0x0083: '#660000', 0x006f: '#660000', 0x0070: '#660000', // Z X C V (utility)
-                    0x0045: '#880000', 0x0046: '#660000', // R T (reload, chat)
-                    0x0001: '#ff0000', // Esc
+                    w: '#ff0000', a: '#ff0000', s: '#ff0000', d: '#ff0000', // WASD
+                    q: '#880000', e: '#880000', r: '#880000',  // Q E R
+                    f: '#880000', g: '#880000',  // F G
+                    lshift: '#cc3300', // LShift (sprint)
+                    win: '#cc3300', // LCtrl (crouch)
+                    space: '#cc3300', // Space (jump)
+                    tab: '#550000', // Tab (scoreboard)
+                    '1': '#ff4400', '2': '#ff4400', '3': '#ff4400', '4': '#ff4400', '5': '#ff4400', // 1-5 weapons
+                    z: '#660000', x: '#660000', c: '#660000', v: '#660000', // Z X C V (utility)
+                    r: '#880000', t: '#660000', // R T (reload, chat)
+                    esc: '#ff0000', // Esc
                 },
                 perim: '#ff0000', logo: '#ff0000',
             },
@@ -1440,18 +1318,18 @@
                 // QWER abilities bright, DF summoners, 1-6 items, space/tab utility
                 base: '#000000',
                 keys: {
-                    0x0042: '#aa00ff', 0x0043: '#aa00ff', 0x0044: '#aa00ff', 0x0045: '#aa00ff', // QWER
-                    0x0058: '#ff8800', 0x0059: '#ff8800', // D F (summoner spells)
-                    0x0017: '#6600cc', 0x0018: '#6600cc', 0x0019: '#6600cc', 0x001a: '#6600cc', 0x001b: '#6600cc', 0x001c: '#6600cc', // 1-6 items
-                    0x0098: '#440088', // Space
-                    0x0040: '#440088', // Tab
-                    0x006d: '#330066', // A (attack move)
-                    0x006e: '#330066', // S (stop)
-                    0x0070: '#550088', // B (recall)
-                    0x005a: '#440066', // G (ping)
-                    0x0047: '#440066', // Y
-                    0x0046: '#440066', // T
-                    0x0001: '#aa00ff', // Esc
+                    q: '#aa00ff', w: '#aa00ff', e: '#aa00ff', r: '#aa00ff', // QWER
+                    d: '#ff8800', f: '#ff8800', // D F (summoner spells)
+                    '1': '#6600cc', '2': '#6600cc', '3': '#6600cc', '4': '#6600cc', '5': '#6600cc', '6': '#6600cc', // 1-6 items
+                    space: '#440088', // Space
+                    tab: '#440088', // Tab
+                    a: '#330066', // A (attack move)
+                    s: '#330066', // S (stop)
+                    v: '#550088', // B (recall)
+                    g: '#440066', // G (ping)
+                    y: '#440066', // Y
+                    t: '#440066', // T
+                    esc: '#aa00ff', // Esc
                 },
                 perim: '#7700ff', logo: '#aa00ff',
             },
@@ -1460,19 +1338,19 @@
                 base: '#000000',
                 keys: {
                     // WASD - gold
-                    0x0043: '#ffaa00', 0x006d: '#ffaa00', 0x006e: '#ffaa00', 0x0058: '#ffaa00',
+                    w: '#ffaa00', a: '#ffaa00', s: '#ffaa00', d: '#ffaa00',
                     // Number row - rainbow
-                    0x0017: '#ff0000', 0x0018: '#ff4400', 0x0019: '#ff8800', 0x001a: '#ffcc00',
-                    0x001b: '#88ff00', 0x001c: '#00ff44', 0x001d: '#00ffaa', 0x001e: '#00ccff',
-                    0x001f: '#0066ff', 0x0020: '#4400ff',
+                    '1': '#ff0000', '2': '#ff4400', '3': '#ff8800', '4': '#ffcc00',
+                    '5': '#88ff00', '6': '#00ff44', '7': '#00ffaa', '8': '#00ccff',
+                    '9': '#0066ff', '0': '#4400ff',
                     // F-keys - dim cyan bar
-                    0x0002: '#006688', 0x0003: '#006688', 0x0004: '#006688', 0x0005: '#006688',
-                    0x0006: '#008888', 0x0007: '#008888', 0x0008: '#008888', 0x0009: '#008888',
-                    0x000a: '#008866', 0x000b: '#008866', 0x000c: '#008866', 0x000d: '#008866',
+                    f1: '#006688', f2: '#006688', f3: '#006688', f4: '#006688',
+                    f5: '#008888', f6: '#008888', f7: '#008888', f8: '#008888',
+                    f9: '#008866', f10: '#008866', f11: '#008866', f12: '#008866',
                     // Modifiers
-                    0x006a: '#884400', 0x0096: '#884400', 0x0098: '#884400',
-                    0x0040: '#664400', // Tab (target)
-                    0x0001: '#ffaa00',
+                    lshift: '#884400', win: '#884400', space: '#884400',
+                    tab: '#664400', // Tab (target)
+                    esc: '#ffaa00',
                 },
                 perim: '#ff8800', logo: '#ffaa00',
             },
@@ -1480,17 +1358,17 @@
                 base: '#000000',
                 keys: {
                     // WASD / Arrow keys - green
-                    0x0043: '#00ff00', 0x006d: '#00ff00', 0x006e: '#00ff00', 0x0058: '#00ff00',
-                    0x008e: '#00ff00', 0x009c: '#00ff00', 0x009d: '#00ff00', 0x009f: '#00ff00',
+                    w: '#00ff00', a: '#00ff00', s: '#00ff00', d: '#00ff00',
+                    num1: '#00ff00', left: '#00ff00', up: '#00ff00', down: '#00ff00',
                     // Shift (nitro/boost) - orange flash
-                    0x006a: '#ff6600', 0x008d: '#ff6600',
+                    lshift: '#ff6600', rshift: '#ff6600',
                     // Space (handbrake)
-                    0x0098: '#ffcc00',
+                    space: '#ffcc00',
                     // Ctrl (brake)
-                    0x0096: '#ff0000',
+                    win: '#ff0000',
                     // Number keys for camera/gear
-                    0x0017: '#004400', 0x0018: '#004400', 0x0019: '#004400', 0x001a: '#004400',
-                    0x0001: '#00ff00',
+                    '1': '#004400', '2': '#004400', '3': '#004400', '4': '#004400',
+                    esc: '#00ff00',
                 },
                 perim: '#00ff00', logo: '#00ff00',
             },
@@ -1498,11 +1376,11 @@
                 // Very dim, only essentials lit with deep blue
                 base: '#000000',
                 keys: {
-                    0x0043: '#001122', 0x006d: '#001122', 0x006e: '#001122', 0x0058: '#001122', // WASD
-                    0x0098: '#001122', // Space
-                    0x006a: '#001122', 0x0096: '#001122', // Shift Ctrl
-                    0x0001: '#002244', // Esc
-                    0x0040: '#000d1a', // Tab
+                    w: '#001122', a: '#001122', s: '#001122', d: '#001122', // WASD
+                    space: '#001122', // Space
+                    lshift: '#001122', win: '#001122', // Shift Ctrl
+                    esc: '#002244', // Esc
+                    tab: '#000d1a', // Tab
                 },
                 perim: '#000000', logo: '#000000',
             },
@@ -1544,14 +1422,14 @@
                 base: '#1a0000',
                 fill: '#cc0000',
                 accent: '#ff0000',
-                accentKeys: [0x0043, 0x006d, 0x006e, 0x0058, 0x0098, 0x0001], // WASD Space Esc
+                accentKeys: ['w', 'a', 's', 'd', 'space', 'esc'], // WASD Space Esc
                 perim: '#ff0000', logo: '#ff0000',
             },
             'team-blue': {
                 base: '#00001a',
                 fill: '#0000cc',
                 accent: '#0066ff',
-                accentKeys: [0x0043, 0x006d, 0x006e, 0x0058, 0x0098, 0x0001],
+                accentKeys: ['w', 'a', 's', 'd', 'space', 'esc'],
                 perim: '#0066ff', logo: '#0066ff',
             },
         };
@@ -1577,7 +1455,7 @@
                     applyKeyColor(k, p.fill);
                 });
                 if (p.accentKeys) {
-                    p.accentKeys.forEach(code => {
+                    p.accentKeys.map(name => KC[name]).forEach(code => {
                         if (keyEls[code]) {
                             keyColors[code] = p.accent;
                             applyKeyColor(keyEls[code], p.accent);
@@ -1595,14 +1473,14 @@
             } else if (p.gradient && p.gradRows) {
                 for (let ri = 0; ri < KB.length; ri++) {
                     const color = p.gradRows[Math.min(ri, p.gradRows.length - 1)];
-                    [...KB[ri].main, ...KB[ri].num].forEach(k => {
+                    KB[ri].forEach(k => {
                         if (!Array.isArray(k) || k[1] === null) return;
                         if (keyEls[k[1]]) { keyColors[k[1]] = color; applyKeyColor(keyEls[k[1]], color); }
                     });
                 }
             } else if (p.gradient && p.gradColors) {
                 for (let ri = 0; ri < KB.length; ri++) {
-                    const rowKeys = [...KB[ri].main, ...KB[ri].num].filter(k => Array.isArray(k) && k[1] !== null);
+                    const rowKeys = KB[ri];
                     rowKeys.forEach((k, ki) => {
                         const idx = Math.floor((ki / Math.max(rowKeys.length - 1, 1)) * (p.gradColors.length - 1));
                         if (keyEls[k[1]]) { keyColors[k[1]] = p.gradColors[idx]; applyKeyColor(keyEls[k[1]], p.gradColors[idx]); }
@@ -1617,8 +1495,8 @@
                     applyKeyColor(k, p.base);
                 });
                 // Then override specifics
-                for (const [codeStr, color] of Object.entries(p.keys)) {
-                    const code = parseInt(codeStr);
+                for (const [name, color] of Object.entries(p.keys)) {
+                    const code = KC[name];
                     if (keyEls[code]) {
                         keyColors[code] = color;
                         applyKeyColor(keyEls[code], color);
@@ -1629,14 +1507,13 @@
             // Set perimeter and logo
             // Color perimeter LEDs
             if (p.perim) {
-                const allPerim = [...PERIM_REAR_TOP, ...PERIM_REAR_BOT, ...PERIM_FRONT];
-                allPerim.forEach(code => {
+                PERIM_CODES.forEach(code => {
                     keyColors[code] = p.perim;
                     if (keyEls[code]) applyKeyColor(keyEls[code], p.perim);
                 });
             }
             // Color logo
-            if (p.logo) {
+            if (p.logo && LOGO_CODE !== null) {
                 keyColors[LOGO_CODE] = p.logo;
                 if (keyEls[LOGO_CODE]) applyKeyColor(keyEls[LOGO_CODE], p.logo);
             }
@@ -1674,23 +1551,7 @@
         // =========================================================================
         // Creative App Presets — shortcut key highlighting with modifier layers
         // =========================================================================
-        // Key name -> code lookup (subset for readability)
-        // Keycodes corrected to match KB_KEYS grid (shift row offset, bottom row offset)
-        const KC = {
-            esc: 0x0001, '1': 0x0017, '2': 0x0018, '3': 0x0019, '4': 0x001a, '5': 0x001b,
-            '6': 0x001c, '7': 0x001d, '8': 0x001e, '9': 0x001f, '0': 0x0020,
-            q: 0x0042, w: 0x0043, e: 0x0044, r: 0x0045, t: 0x0046, y: 0x0047, u: 0x0048,
-            i: 0x0049, o: 0x004a, p: 0x004b, a: 0x006d, s: 0x006e, d: 0x0058, f: 0x0059,
-            g: 0x005a, h: 0x0071, j: 0x0072, k: 0x005b, l: 0x005c,
-            z: 0x0082, x: 0x0083, c: 0x006f, v: 0x0070, b: 0x0087, n: 0x0088, m: 0x0073,
-            tab: 0x0040, caps: 0x0055, shift: 0x006a, ctrl: 0x007f, alt: 0x0097,
-            space: 0x0098, enter: 0x0077, bksp: 0x0038, del: 0x0010,
-            f1: 0x0002, f2: 0x0003, f3: 0x0004, f4: 0x0005, f5: 0x0006, f6: 0x0007,
-            f7: 0x0008, f8: 0x0009, f9: 0x000a, f10: 0x000b, f11: 0x000c, f12: 0x000d,
-            minus: 0x0021, equals: 0x0022, lbr: 0x004c, rbr: 0x004d,
-            comma: 0x0074, period: 0x0075, slash: 0x0076, semi: 0x005d, quote: 0x005f,
-        };
-
+        // Keys are model key names (KC, from GET /model); a preset whose keys the model lacks is hidden.
         const APP_PRESETS = {
             photoshop: {
                 name: 'Photoshop',
@@ -1698,59 +1559,59 @@
                 perim: '#31a8ff',
                 // Tool shortcuts
                 keys: {
-                    [KC.v]: '#31a8ff',  // Move
-                    [KC.m]: '#31a8ff',  // Marquee
-                    [KC.l]: '#31a8ff',  // Lasso
-                    [KC.w]: '#31a8ff',  // Magic Wand
-                    [KC.c]: '#31a8ff',  // Crop
-                    [KC.i]: '#31a8ff',  // Eyedropper
-                    [KC.j]: '#31a8ff',  // Healing
-                    [KC.b]: '#ff6600',  // Brush (highlight)
-                    [KC.s]: '#ff6600',  // Clone Stamp
-                    [KC.y]: '#31a8ff',  // History Brush
-                    [KC.e]: '#ff4444',  // Eraser (red)
-                    [KC.g]: '#31a8ff',  // Gradient
-                    [KC.o]: '#31a8ff',  // Dodge/Burn
-                    [KC.p]: '#31a8ff',  // Pen
-                    [KC.t]: '#31a8ff',  // Text
-                    [KC.u]: '#31a8ff',  // Shape
-                    [KC.h]: '#224488',  // Hand
-                    [KC.z]: '#224488',  // Zoom
-                    [KC.d]: '#444444',  // Default colors
-                    [KC.x]: '#444444',  // Swap colors
-                    [KC.q]: '#442244',  // Quick Mask
-                    [KC.space]: '#1a2a44', // Hand (hold)
-                    [KC.tab]: '#1a1a2a',   // Hide panels
-                    [KC.lbr]: '#333355',   // Brush smaller
-                    [KC.rbr]: '#333355',   // Brush bigger
-                    [KC.f5]: '#222244',    // Brushes panel
+                    v: '#31a8ff',  // Move
+                    m: '#31a8ff',  // Marquee
+                    l: '#31a8ff',  // Lasso
+                    w: '#31a8ff',  // Magic Wand
+                    c: '#31a8ff',  // Crop
+                    i: '#31a8ff',  // Eyedropper
+                    j: '#31a8ff',  // Healing
+                    b: '#ff6600',  // Brush (highlight)
+                    s: '#ff6600',  // Clone Stamp
+                    y: '#31a8ff',  // History Brush
+                    e: '#ff4444',  // Eraser (red)
+                    g: '#31a8ff',  // Gradient
+                    o: '#31a8ff',  // Dodge/Burn
+                    p: '#31a8ff',  // Pen
+                    t: '#31a8ff',  // Text
+                    u: '#31a8ff',  // Shape
+                    h: '#224488',  // Hand
+                    z: '#224488',  // Zoom
+                    d: '#444444',  // Default colors
+                    x: '#444444',  // Swap colors
+                    q: '#442244',  // Quick Mask
+                    space: '#1a2a44', // Hand (hold)
+                    tab: '#1a1a2a',   // Hide panels
+                    lbracket: '#333355',   // Brush smaller
+                    rbracket: '#333355',   // Brush bigger
+                    f5: '#222244',    // Brushes panel
                 },
                 ctrl: {  // Ctrl+key shortcuts
-                    [KC.z]: '#ff4444',  // Undo
-                    [KC.s]: '#44ff44',  // Save
-                    [KC.n]: '#44aaff',  // New
-                    [KC.o]: '#44aaff',  // Open
-                    [KC.a]: '#ffaa00',  // Select All
-                    [KC.d]: '#ffaa00',  // Deselect
-                    [KC.c]: '#88ff88',  // Copy
-                    [KC.v]: '#88ff88',  // Paste
-                    [KC.x]: '#88ff88',  // Cut
-                    [KC.t]: '#ff8800',  // Free Transform
-                    [KC.j]: '#44aaff',  // Duplicate Layer
-                    [KC.e]: '#ffaa00',  // Merge Down
-                    [KC.g]: '#44aaff',  // Group
-                    [KC.equals]: '#666688', // Zoom In
-                    [KC.minus]: '#666688',  // Zoom Out
+                    z: '#ff4444',  // Undo
+                    s: '#44ff44',  // Save
+                    n: '#44aaff',  // New
+                    o: '#44aaff',  // Open
+                    a: '#ffaa00',  // Select All
+                    d: '#ffaa00',  // Deselect
+                    c: '#88ff88',  // Copy
+                    v: '#88ff88',  // Paste
+                    x: '#88ff88',  // Cut
+                    t: '#ff8800',  // Free Transform
+                    j: '#44aaff',  // Duplicate Layer
+                    e: '#ffaa00',  // Merge Down
+                    g: '#44aaff',  // Group
+                    equals: '#666688', // Zoom In
+                    minus: '#666688',  // Zoom Out
                 },
                 shift: {
-                    [KC.b]: '#ff8844',  // Pencil (shift+B cycles tools)
-                    [KC.m]: '#5588cc',  // Elliptical Marquee
-                    [KC.f5]: '#444466', // Fill
-                    [KC.f6]: '#444466', // Feather
+                    b: '#ff8844',  // Pencil (shift+B cycles tools)
+                    m: '#5588cc',  // Elliptical Marquee
+                    f5: '#444466', // Fill
+                    f6: '#444466', // Feather
                 },
                 alt: {
-                    [KC.bksp]: '#ff8844',  // Fill foreground
-                    [KC.del]: '#ff8844',   // Fill background
+                    backspace: '#ff8844',  // Fill foreground
+                    delete: '#ff8844',   // Fill background
                 },
             },
             premiere: {
@@ -1758,47 +1619,47 @@
                 base: '#000000',
                 perim: '#9999ff',
                 keys: {
-                    [KC.space]: '#9999ff',  // Play/Pause
-                    [KC.j]: '#6666cc',     // Rewind
-                    [KC.k]: '#9999ff',     // Pause
-                    [KC.l]: '#6666cc',     // Forward
-                    [KC.i]: '#ff8800',     // Mark In
-                    [KC.o]: '#ff8800',     // Mark Out
-                    [KC.c]: '#ff4444',     // Razor tool
-                    [KC.v]: '#9999ff',     // Selection tool
-                    [KC.a]: '#6666aa',     // Track Select
-                    [KC.b]: '#6666aa',     // Rolling Edit
-                    [KC.n]: '#6666aa',     // Slip
-                    [KC.m]: '#44cc44',     // Add Marker
-                    [KC.semi]: '#ffaa00', // Lift
-                    [KC.quote]: '#ffaa00',    // Extract
-                    [KC.comma]: '#666688',    // Shuttle left
-                    [KC.period]: '#666688',   // Shuttle right
-                    [KC.q]: '#446688',     // Trim start to playhead
-                    [KC.w]: '#446688',     // Trim end to playhead
-                    [KC.d]: '#446688',     // Select clip at playhead
-                    [KC.e]: '#446688',     // Extend edit
-                    [KC.del]: '#ff4444',   // Delete/Ripple
-                    [KC.bksp]: '#ff4444',  // Delete
-                    [KC.equals]: '#444466', // Zoom in timeline
-                    [KC.minus]: '#444466',  // Zoom out timeline
-                    [KC.f1]: '#333344',    // Help
+                    space: '#9999ff',  // Play/Pause
+                    j: '#6666cc',     // Rewind
+                    k: '#9999ff',     // Pause
+                    l: '#6666cc',     // Forward
+                    i: '#ff8800',     // Mark In
+                    o: '#ff8800',     // Mark Out
+                    c: '#ff4444',     // Razor tool
+                    v: '#9999ff',     // Selection tool
+                    a: '#6666aa',     // Track Select
+                    b: '#6666aa',     // Rolling Edit
+                    n: '#6666aa',     // Slip
+                    m: '#44cc44',     // Add Marker
+                    semicolon: '#ffaa00', // Lift
+                    quote: '#ffaa00',    // Extract
+                    comma: '#666688',    // Shuttle left
+                    period: '#666688',   // Shuttle right
+                    q: '#446688',     // Trim start to playhead
+                    w: '#446688',     // Trim end to playhead
+                    d: '#446688',     // Select clip at playhead
+                    e: '#446688',     // Extend edit
+                    delete: '#ff4444',   // Delete/Ripple
+                    backspace: '#ff4444',  // Delete
+                    equals: '#444466', // Zoom in timeline
+                    minus: '#444466',  // Zoom out timeline
+                    f1: '#333344',    // Help
                 },
                 ctrl: {
-                    [KC.z]: '#ff4444',    // Undo
-                    [KC.s]: '#44ff44',    // Save
-                    [KC.k]: '#ff4444',    // Cut at playhead
-                    [KC.m]: '#44aaff',    // Export Media
-                    [KC.d]: '#ffaa00',    // Duration
-                    [KC.c]: '#88ff88',    // Copy
-                    [KC.v]: '#88ff88',    // Paste
-                    [KC.a]: '#ffaa00',    // Select All
+                    z: '#ff4444',    // Undo
+                    s: '#44ff44',    // Save
+                    k: '#ff4444',    // Cut at playhead
+                    m: '#44aaff',    // Export Media
+                    d: '#ffaa00',    // Duration
+                    c: '#88ff88',    // Copy
+                    v: '#88ff88',    // Paste
+                    a: '#ffaa00',    // Select All
                 },
                 shift: {
-                    [KC['1']]: '#444466', // Audio track 1
-                    [KC['2']]: '#444466', // Audio track 2
-                    [KC['3']]: '#444466', // Audio track 3
-                    [KC.del]: '#ff6644',  // Ripple delete
+                    '1': '#444466', // Audio track 1
+                    '2': '#444466', // Audio track 2
+                    '3': '#444466', // Audio track 3
+                    delete: '#ff6644',  // Ripple delete
                 },
                 alt: {},
             },
@@ -1807,45 +1668,45 @@
                 base: '#000000',
                 perim: '#8c6b3e',
                 keys: {
-                    [KC.b]: '#ff8800',  // Paintbrush
-                    [KC.p]: '#cc8844',  // Pencil
-                    [KC.e]: '#ff4444',  // Eraser
-                    [KC.a]: '#44aa44',  // Airbrush
-                    [KC.g]: '#44aa88',  // Gradient
-                    [KC.f]: '#44aa88',  // Flip
-                    [KC.t]: '#44aaff',  // Text
-                    [KC.z]: '#446688',  // Zoom
-                    [KC.m]: '#44aa44',  // Move
-                    [KC.o]: '#44aa44',  // Color Picker
-                    [KC.r]: '#44aa44',  // Rotate
-                    [KC.s]: '#44aa44',  // Scale
-                    [KC.u]: '#44aa44',  // Fuzzy Select
-                    [KC.i]: '#44aa44',  // Scissors
-                    [KC.n]: '#44aa44',  // Measure
-                    [KC.c]: '#44aa44',  // Clone
-                    [KC.h]: '#44aa44',  // Heal
-                    [KC.l]: '#44aa44',  // Free Select (Lasso)
-                    [KC.q]: '#44aa44',  // Align
-                    [KC.w]: '#44aa44',  // Warp
-                    [KC.x]: '#666644',  // Swap colors
-                    [KC.d]: '#666644',  // Default colors
-                    [KC.lbr]: '#444433',  // Brush smaller
-                    [KC.rbr]: '#444433',  // Brush bigger
-                    [KC.space]: '#223322',
+                    b: '#ff8800',  // Paintbrush
+                    p: '#cc8844',  // Pencil
+                    e: '#ff4444',  // Eraser
+                    a: '#44aa44',  // Airbrush
+                    g: '#44aa88',  // Gradient
+                    f: '#44aa88',  // Flip
+                    t: '#44aaff',  // Text
+                    z: '#446688',  // Zoom
+                    m: '#44aa44',  // Move
+                    o: '#44aa44',  // Color Picker
+                    r: '#44aa44',  // Rotate
+                    s: '#44aa44',  // Scale
+                    u: '#44aa44',  // Fuzzy Select
+                    i: '#44aa44',  // Scissors
+                    n: '#44aa44',  // Measure
+                    c: '#44aa44',  // Clone
+                    h: '#44aa44',  // Heal
+                    l: '#44aa44',  // Free Select (Lasso)
+                    q: '#44aa44',  // Align
+                    w: '#44aa44',  // Warp
+                    x: '#666644',  // Swap colors
+                    d: '#666644',  // Default colors
+                    lbracket: '#444433',  // Brush smaller
+                    rbracket: '#444433',  // Brush bigger
+                    space: '#223322',
                 },
                 ctrl: {
-                    [KC.z]: '#ff4444',  // Undo
-                    [KC.s]: '#44ff44',  // Save/Export
-                    [KC.a]: '#ffaa00',  // Select All
-                    [KC.c]: '#88ff88',  // Copy
-                    [KC.v]: '#88ff88',  // Paste
-                    [KC.x]: '#88ff88',  // Cut
-                    [KC.d]: '#ffaa00',  // Duplicate
-                    [KC.l]: '#44aaff',  // Levels
-                    [KC.u]: '#44aaff',  // Curves (Hue-Sat)
-                    [KC.b]: '#44aaff',  // Brightness-Contrast
-                    [KC.e]: '#44aaff',  // Fit image in window
-                    [KC.n]: '#44aaff',  // New
+                    z: '#ff4444',  // Undo
+                    s: '#44ff44',  // Save/Export
+                    a: '#ffaa00',  // Select All
+                    c: '#88ff88',  // Copy
+                    v: '#88ff88',  // Paste
+                    x: '#88ff88',  // Cut
+                    d: '#ffaa00',  // Duplicate
+                    l: '#44aaff',  // Levels
+                    u: '#44aaff',  // Curves (Hue-Sat)
+                    b: '#44aaff',  // Brightness-Contrast
+                    e: '#44aaff',  // Fit image in window
+                    n: '#44aaff',  // New
                 },
                 shift: {},
                 alt: {},
@@ -1855,53 +1716,53 @@
                 base: '#000000',
                 perim: '#ea7600',
                 keys: {
-                    [KC.g]: '#ea7600',  // Grab/Move
-                    [KC.r]: '#ea7600',  // Rotate
-                    [KC.s]: '#ea7600',  // Scale
-                    [KC.e]: '#ff8844',  // Extrude
-                    [KC.x]: '#ff4444',  // Delete
-                    [KC.tab]: '#446688', // Edit/Object mode toggle
-                    [KC.z]: '#446688',  // Shading toggle
-                    [KC.a]: '#ffaa00',  // Select All
-                    [KC.b]: '#886644',  // Box Select
-                    [KC.c]: '#886644',  // Circle Select
-                    [KC.l]: '#886644',  // Select Linked
-                    [KC.h]: '#444444',  // Hide
-                    [KC.m]: '#444444',  // Merge/Collection
-                    [KC.n]: '#444444',  // Properties panel
-                    [KC.t]: '#444444',  // Toolbar
-                    [KC.i]: '#ff8844',  // Inset
-                    [KC.k]: '#ff8844',  // Knife
-                    [KC.f]: '#ff8844',  // Fill face
-                    [KC.p]: '#886644',  // Separate
-                    [KC.o]: '#886644',  // Proportional editing
-                    [KC.space]: '#335533', // Play animation
-                    [KC['1']]: '#224422', // Vertex mode
-                    [KC['2']]: '#224422', // Edge mode
-                    [KC['3']]: '#224422', // Face mode
-                    [KC.f1]: '#333333', [KC.f2]: '#333333', [KC.f3]: '#333333',
-                    [KC.f5]: '#333333', [KC.f12]: '#44aaff', // Render
+                    g: '#ea7600',  // Grab/Move
+                    r: '#ea7600',  // Rotate
+                    s: '#ea7600',  // Scale
+                    e: '#ff8844',  // Extrude
+                    x: '#ff4444',  // Delete
+                    tab: '#446688', // Edit/Object mode toggle
+                    z: '#446688',  // Shading toggle
+                    a: '#ffaa00',  // Select All
+                    b: '#886644',  // Box Select
+                    c: '#886644',  // Circle Select
+                    l: '#886644',  // Select Linked
+                    h: '#444444',  // Hide
+                    m: '#444444',  // Merge/Collection
+                    n: '#444444',  // Properties panel
+                    t: '#444444',  // Toolbar
+                    i: '#ff8844',  // Inset
+                    k: '#ff8844',  // Knife
+                    f: '#ff8844',  // Fill face
+                    p: '#886644',  // Separate
+                    o: '#886644',  // Proportional editing
+                    space: '#335533', // Play animation
+                    '1': '#224422', // Vertex mode
+                    '2': '#224422', // Edge mode
+                    '3': '#224422', // Face mode
+                    f1: '#333333', f2: '#333333', f3: '#333333',
+                    f5: '#333333', f12: '#44aaff', // Render
                 },
                 ctrl: {
-                    [KC.z]: '#ff4444',  // Undo
-                    [KC.s]: '#44ff44',  // Save
-                    [KC.c]: '#88ff88',  // Copy
-                    [KC.v]: '#88ff88',  // Paste
-                    [KC.a]: '#ffaa00',  // Deselect All
-                    [KC.j]: '#886644',  // Join
-                    [KC.r]: '#ff8844',  // Loop Cut
-                    [KC.b]: '#886644',  // Bevel
-                    [KC.tab]: '#446688', // Pie menu
+                    z: '#ff4444',  // Undo
+                    s: '#44ff44',  // Save
+                    c: '#88ff88',  // Copy
+                    v: '#88ff88',  // Paste
+                    a: '#ffaa00',  // Deselect All
+                    j: '#886644',  // Join
+                    r: '#ff8844',  // Loop Cut
+                    b: '#886644',  // Bevel
+                    tab: '#446688', // Pie menu
                 },
                 shift: {
-                    [KC.a]: '#ffaa00',  // Add menu
-                    [KC.d]: '#886644',  // Duplicate
-                    [KC.s]: '#44ff44',  // Save As
-                    [KC.z]: '#ff6644',  // Redo
-                    [KC.space]: '#335533', // Reverse playback
+                    a: '#ffaa00',  // Add menu
+                    d: '#886644',  // Duplicate
+                    s: '#44ff44',  // Save As
+                    z: '#ff6644',  // Redo
+                    space: '#335533', // Reverse playback
                 },
                 alt: {
-                    [KC.z]: '#446688',  // Shading pie
+                    z: '#446688',  // Shading pie
                 },
             },
         };
@@ -1953,8 +1814,8 @@
             else if (layer === 'shift' && p.shift) layerKeys = p.shift;
             else if (layer === 'alt' && p.alt) layerKeys = p.alt;
 
-            for (const [codeStr, color] of Object.entries(layerKeys)) {
-                const code = parseInt(codeStr);
+            for (const [name, color] of Object.entries(layerKeys)) {
+                const code = KC[name];
                 if (keyEls[code]) {
                     keyColors[code] = color;
                     applyKeyColor(keyEls[code], color);
@@ -1962,23 +1823,22 @@
             }
 
             // Highlight the active modifier key itself
-            if (layer === 'ctrl' && keyEls[KC.ctrl]) {
-                keyColors[KC.ctrl] = '#ffffff';
-                applyKeyColor(keyEls[KC.ctrl], '#ffffff');
+            if (layer === 'ctrl' && keyEls[KC.lctrl]) {
+                keyColors[KC.lctrl] = '#ffffff';
+                applyKeyColor(keyEls[KC.lctrl], '#ffffff');
             }
-            if (layer === 'shift' && keyEls[KC.shift]) {
-                keyColors[KC.shift] = '#ffffff';
-                applyKeyColor(keyEls[KC.shift], '#ffffff');
+            if (layer === 'shift' && keyEls[KC.lshift]) {
+                keyColors[KC.lshift] = '#ffffff';
+                applyKeyColor(keyEls[KC.lshift], '#ffffff');
             }
-            if (layer === 'alt' && keyEls[KC.alt]) {
-                keyColors[KC.alt] = '#ffffff';
-                applyKeyColor(keyEls[KC.alt], '#ffffff');
+            if (layer === 'alt' && keyEls[KC.lalt]) {
+                keyColors[KC.lalt] = '#ffffff';
+                applyKeyColor(keyEls[KC.lalt], '#ffffff');
             }
 
             // Perimeter
             if (p.perim) {
-                const allPerim = [...PERIM_REAR_TOP, ...PERIM_REAR_BOT, ...PERIM_FRONT];
-                allPerim.forEach(code => {
+                PERIM_CODES.forEach(code => {
                     keyColors[code] = p.perim;
                     if (keyEls[code]) applyKeyColor(keyEls[code], p.perim);
                 });
@@ -2086,19 +1946,6 @@
         // =========================================================================
         // Key Calibration Tool — lights up one keycode at a time to identify mapping
         // =========================================================================
-        const ALL_CODES = [0x0001, 0x0002, 0x0003, 0x0004, 0x0005, 0x0006, 0x0007, 0x0008,
-            0x0009, 0x000a, 0x000b, 0x000c, 0x000d, 0x000e, 0x000f, 0x0010,
-            0x0011, 0x0012, 0x0013, 0x0014, 0x0016, 0x0017, 0x0018, 0x0019,
-            0x001a, 0x001b, 0x001c, 0x001d, 0x001e, 0x001f, 0x0020, 0x0021,
-            0x0022, 0x0026, 0x0027, 0x0028, 0x0029, 0x0038, 0x0040, 0x0042,
-            0x0043, 0x0044, 0x0045, 0x0046, 0x0047, 0x0048, 0x0049, 0x004a,
-            0x004b, 0x004c, 0x004d, 0x004e, 0x004f, 0x0050, 0x0051, 0x0055,
-            0x0058, 0x0059, 0x005a, 0x005b, 0x005c, 0x005d, 0x005f, 0x0068,
-            0x006a, 0x006d, 0x006e, 0x006f, 0x0070, 0x0071, 0x0072, 0x0073,
-            0x0074, 0x0075, 0x0076, 0x0077, 0x0079, 0x007b, 0x007c, 0x007f,
-            0x0080, 0x0082, 0x0083, 0x0087, 0x0088, 0x008d, 0x008e, 0x0090,
-            0x0092, 0x0096, 0x0097, 0x0098, 0x009a, 0x009b, 0x009c, 0x009d,
-            0x009f, 0x00a1, 0x00a3, 0x00a5, 0x00a7];
         let calIdx = 0;
         let calActive = false;
 
@@ -2128,10 +1975,56 @@
             });
         }
 
-        // Build keyboard on load
-        buildKeyboard();
+        // Names of the keys a preset lights, on every layer.
+        function presetKeyNames(p) {
+            return [p.keys, p.ctrl, p.shift, p.alt]
+                .flatMap(layer => Object.keys(layer || {}))
+                .concat(p.accentKeys || []);
+        }
 
-        // Init
+        // Show only the controls the detected model can use.
+        function applyModelToPage() {
+            document.getElementById('model-name').textContent = '— ' + MODEL.display_name;
+            document.getElementById('cal-total').textContent = ALL_CODES.length;
+            document.querySelectorAll('[data-requires-zone]').forEach(el => {
+                if (!hasZone(el.dataset.requiresZone)) el.style.display = 'none';
+            });
+
+            const chips = document.getElementById('zone-select');
+            chips.innerHTML = '';
+            for (const zone of MODEL_ZONES) {
+                const chip = document.createElement('span');
+                chip.className = 'zone-chip' + (zone === 'keyboard' ? ' selected' : '');
+                chip.dataset.zone = zone;
+                chip.textContent = zone.charAt(0).toUpperCase() + zone.slice(1);
+                chip.onclick = () => toggleZone(chip);
+                chips.appendChild(chip);
+            }
+
+            // Key-specific presets need every key they name.
+            for (const btn of document.querySelectorAll('button[onclick^="gamerPreset"], button[onclick^="appPreset"]')) {
+                const [, fn, name] = btn.getAttribute('onclick').match(/(gamerPreset|appPreset)\('([^']+)'\)/);
+                const p = (fn === 'gamerPreset' ? GAMER_PRESETS : APP_PRESETS)[name];
+                if (p && !presetKeyNames(p).every(n => n in KC)) btn.style.display = 'none';
+            }
+            // Hide preset rows left empty, with their label.
+            for (const row of document.querySelectorAll('#kb-sidebar > div')) {
+                const btns = [...row.querySelectorAll('button')];
+                if (btns.length && btns.every(b => b.style.display === 'none')) {
+                    row.style.display = 'none';
+                    const label = row.previousElementSibling;
+                    if (label && label.tagName === 'LABEL') label.style.display = 'none';
+                }
+            }
+        }
+
+        // Init: the visualizer needs the model; status and monitor do not.
+        loadModel()
+            .then(() => { applyModelToPage(); buildKeyboard(); })
+            .catch(e => {
+                toast(e.message, false);
+                document.getElementById('keyboard').textContent = e.message;
+            });
         refreshStatus();
         refreshSysStatus();
         setInterval(refreshSysStatus, 5000);

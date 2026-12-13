@@ -28,8 +28,10 @@ ZONE_ALL = 'all'
 ALL_KEY = 0x0065
 
 
+# A plain data record: each field is one fact about the LED, so splitting it
+# would only scatter them.
 @dataclass(frozen=True)
-class Key:
+class Key:  # pylint: disable=too-many-instance-attributes
     """A single addressable LED: a main key, a perimeter LED, or any other
     model-specific single-LED zone (lid logo, power button, etc.)."""
     name: str            # short identifier, e.g. 'esc', 'w', 'perim_rear_top_1'
@@ -43,6 +45,14 @@ class Key:
     col_span: int | None = None
     row: int | None = None
     row_span: int | None = None
+
+    # Text shown on the web UI tile; defaults to the name.
+    label: str | None = None
+
+    @property
+    def display_label(self) -> str:
+        """The web UI tile text: the label if set, otherwise the name."""
+        return self.label if self.label is not None else self.name
 
     def __post_init__(self):
         if self.zone == ZONE_KEYBOARD and self.col is None:
