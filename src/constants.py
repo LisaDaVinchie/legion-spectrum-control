@@ -1,1 +1,0 @@
-SUPPORTED_PIDS = ('C195', 'C197')

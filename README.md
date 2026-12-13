@@ -18,7 +18,7 @@ Every other Linux RGB tool for Legion laptops tops out at 4-zone control. The Ge
 - **Key groups** — WASD, arrows, numpad, F-keys as named groups
 - **Named colors + hex + RGB** — `red`, `#FF8800`, `255,128,0`
 - **Web UI** with hardware monitoring (fan speeds, temps, platform profile)
-- **No dependencies** — stdlib only (Python 3.6+, `fcntl`, `struct`, `http.server`)
+- **No dependencies** — stdlib only (Python 3.10+, `fcntl`, `struct`, `http.server`)
 
 ![Legion Spectrum Control Web UI](screenshot.png)
 
@@ -26,16 +26,16 @@ Every other Linux RGB tool for Legion laptops tops out at 4-zone control. The Ge
 
 ```bash
 # Per-key: WASD green, arrows cyan, Esc red
-sudo spectrum-ctl.py keys wasd:green arrows:cyan esc:red
+sudo spectrum-ctl keys wasd:green arrows:cyan esc:red
 
 # Multi-zone: rainbow keyboard, purple pulsing perimeter, logo off
-sudo spectrum-ctl.py multi keyboard:rainbow-wave: perimeter:color-pulse:purple,cyan logo:static:off
+sudo spectrum-ctl multi keyboard:rainbow-wave: perimeter:color-pulse:purple,cyan logo:static:off
 
 # Full rainbow everything
-sudo spectrum-ctl.py rgb
+sudo spectrum-ctl rgb
 
 # Stealth mode
-sudo spectrum-ctl.py stealth
+sudo spectrum-ctl stealth
 ```
 
 ## Screenshots
@@ -51,7 +51,7 @@ The web UI runs on `http://localhost:5555` and provides:
 ## Requirements
 
 - Linux with USB HID access (root or udev rules)
-- Python 3.6+
+- Python 3.10+
 - No external dependencies
 - The `legion-laptop` kernel module from [LenovoLegionLinux](https://github.com/johnfanv2/LenovoLegionLinux) (optional — for hardware monitor panel in web UI)
 
@@ -60,7 +60,10 @@ The web UI runs on `http://localhost:5555` and provides:
 ```bash
 # Clone
 sudo git clone https://github.com/alstergee/legion-spectrum-control.git /opt/legion-spectrum-control
-sudo ln -s /opt/legion-spectrum-control/spectrum-ctl.py /usr/local/bin/spectrum-ctl
+cd /opt/legion-spectrum-control
+sudo python3 -m venv venv
+sudo venv/bin/pip install -e .
+sudo ln -s /opt/legion-spectrum-control/venv/bin/spectrum-ctl /usr/local/bin/spectrum-ctl
 
 # Test
 sudo spectrum-ctl status
@@ -71,6 +74,22 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now spectrum-web.service
 
 # Open http://localhost:5555
+```
+
+Without installing, run the scripts as modules from `src/`:
+
+```bash
+cd src
+sudo python3 -m cli.spectrum_ctl status
+sudo python3 -m web.spectrum_web
+```
+
+## Development
+
+```bash
+python3 -m venv venv
+venv/bin/pip install -e '.[dev]'
+venv/bin/python -m pytest
 ```
 
 ## Linux Driver Setup (Gen 10)

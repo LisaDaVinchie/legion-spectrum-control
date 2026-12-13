@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Web UI for Lenovo Legion Gen 10 Spectrum Lighting Controller.
-Run with: sudo python3 spectrum-web.py
+Run from src/ with: sudo python3 -m web.spectrum_web
 Then open http://localhost:5555
 """
 
@@ -19,7 +19,8 @@ from pathlib import Path
 from utils.hid_helpers import find_spectrum_device
 
 PORT = 5555
-SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'spectrum-ctl.py')
+SRC_DIR = Path(__file__).resolve().parent.parent
+CLI_MODULE = 'cli.spectrum_ctl'
 
 # ---------------------------------------------------------------------------
 # Inline HID helpers for fast preview (no subprocess spawn)
@@ -32,7 +33,7 @@ OP_PROFILE = 0xCA
 _hid_lock = threading.Lock()
 hid_path = None
 
-HTML_PATH = Path("src/pages/index.html").resolve().absolute()
+HTML_PATH = SRC_DIR / 'pages' / 'index.html'
 
 
 
@@ -279,8 +280,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
             try:
                 result = subprocess.run(
-                    ['python3', SCRIPT] + cmd.split(),
+                    [sys.executable, '-m', CLI_MODULE] + cmd.split(),
                     capture_output=True, text=True, timeout=10,
+                    cwd=SRC_DIR, check=False,
                 )
                 output = (result.stdout + result.stderr).strip()
                 # Strip the "Using device:" line
@@ -303,7 +305,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 def main():
     if os.geteuid() != 0:
-        print("This needs root for hidraw access. Run with: sudo python3 spectrum-web.py")
+        print("This needs root for hidraw access. Run from src/ with: sudo python3 -m web.spectrum_web")
         sys.exit(1)
 
     server = http.server.HTTPServer(('0.0.0.0', PORT), Handler)

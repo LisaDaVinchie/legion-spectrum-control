@@ -3,7 +3,7 @@ import glob
 import fcntl
 import array
 
-from constants import SUPPORTED_PIDS
+from utils.constants import SUPPORTED_PIDS
 
 REPORT_SIZE = 960
 HIDIOCSFEATURE = lambda size: 0xC0004806 | (size << 16)

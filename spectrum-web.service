@@ -4,7 +4,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 /opt/legion-spectrum-control/spectrum-web.py
+ExecStart=/opt/legion-spectrum-control/venv/bin/spectrum-web
 Restart=on-failure
 RestartSec=3
 
