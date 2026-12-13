@@ -56,3 +56,12 @@
   key they use. `Key` gained an optional `label` (Pro 7 labels moved from the
   page into the model). Checked: the presets map to the same 280 Pro 7
   keycodes as before, and a headless Firefox render matches the old page.
+- Step 3, 24-zone model: `models/legion_5_15irx10.py` (renamed from
+  `legion_5_15IRX10.py` for snake_case) describes the Legion 5 Gen 10
+  15IRX10 (PID C195): 24 zones `0`..`23`, codes 0x0001-0x0014 and
+  0x0016-0x0019 (confirmed on hardware), groups `arrows` (17-19) and `numpad`
+  (21-23), laid out as vertical slices: zones 0-16 the main block, 17-19 the
+  arrows in the bottom row, 20 between arrows and numpad, 21-23 the numpad.
+  Only the arrow and numpad positions are certain. Registered in
+  `models/registry.py`. Headless Firefox render with `LEGION_MODEL_PID=C195`:
+  24 tiles, no perimeter/logo controls, only layout-independent presets.

@@ -1,0 +1,44 @@
+"""Tests for the 24-zone Legion 5 15IRX10 model and its use by presets and the web UI."""
+
+from models.base import ALL_KEY, ZONE_KEYBOARD
+from models.legion_5_15irx10 import MODEL
+from models.registry import get_model
+from web.model_payload import model_payload
+
+CONFIRMED_CODES = list(range(0x0001, 0x0015)) + list(range(0x0016, 0x001A))
+
+
+def test_registered_under_c195():
+    assert get_model("c195") is MODEL
+
+
+def test_has_the_24_confirmed_zone_codes_in_order():
+    assert [k.code for k in MODEL.keys] == CONFIRMED_CODES
+    assert [k.name for k in MODEL.keys] == [str(i) for i in range(24)]
+
+
+def test_only_the_keyboard_zone():
+    assert MODEL.zones == {ZONE_KEYBOARD}
+    assert MODEL.zone_codes == {ZONE_KEYBOARD: CONFIRMED_CODES, "all": [ALL_KEY]}
+
+
+def test_groups_resolve_to_arrow_and_numpad_codes():
+    assert MODEL.resolve_group("arrows") == [0x0012, 0x0013, 0x0014]
+    assert MODEL.resolve_group("numpad") == [0x0017, 0x0018, 0x0019]
+
+
+def test_tiles_fit_the_grid_without_overlap():
+    cells = set()
+    for k in MODEL.keys:
+        assert 1 <= k.col and k.col + k.col_span - 1 <= MODEL.grid_cols
+        assert 1 <= k.row and k.row + k.row_span - 1 <= MODEL.grid_rows
+        tile = {(c, r) for c in range(k.col, k.col + k.col_span)
+                for r in range(k.row, k.row + k.row_span)}
+        assert not cells & tile, k.name
+        cells |= tile
+
+
+def test_web_payload_has_no_perimeter_or_logo():
+    payload = model_payload(MODEL)
+    assert payload["zones"] == [ZONE_KEYBOARD]
+    assert len(payload["keys"]) == 24

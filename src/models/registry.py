@@ -21,12 +21,13 @@ the PID actually read from hardware.
 import os
 
 from .base import KeyboardModel
+from .legion_5_15irx10 import MODEL as LEGION_5_15IRX10
 from .legion_pro7_16iax10h import MODEL as LEGION_PRO7_16IAX10H
 
 _MODELS_BY_PID: dict[str, KeyboardModel] = {
     LEGION_PRO7_16IAX10H.pid: LEGION_PRO7_16IAX10H,
-    # Add new models here as they're built, e.g.:
-    # LEGION5_15IRX10.pid: LEGION5_15IRX10,
+    LEGION_5_15IRX10.pid: LEGION_5_15IRX10,
+    # Add new models here as they're built.
 }
 
 ENV_OVERRIDE_VAR = 'LEGION_MODEL_PID'

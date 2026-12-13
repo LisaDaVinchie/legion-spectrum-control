@@ -126,11 +126,13 @@ _KEYBOARD_KEYS = [
     # --- Row 6: bottom row ---
     Key('lctrl',     0x007f, ZONE_KEYBOARD, col=1,  col_span=6,  row=6, row_span=1, label='Ctrl'),
     Key('fn',        0x0080, ZONE_KEYBOARD, col=7,  col_span=4,  row=6, row_span=1, label='Fn'),
-    Key('win',       0x0096, ZONE_KEYBOARD, col=11, col_span=5,  row=6, row_span=1, label='❖'),  # UNCERTAIN, see module docstring
+    # UNCERTAIN, see module docstring
+    Key('win',       0x0096, ZONE_KEYBOARD, col=11, col_span=5,  row=6, row_span=1, label='❖'),
     Key('lalt',      0x0097, ZONE_KEYBOARD, col=16, col_span=5,  row=6, row_span=1, label='Alt'),
     Key('space',     0x0098, ZONE_KEYBOARD, col=21, col_span=22, row=6, row_span=1, label=''),
     Key('ralt',      0x009a, ZONE_KEYBOARD, col=43, col_span=5,  row=6, row_span=1, label='Alt'),
-    Key('rctrl',     0x009b, ZONE_KEYBOARD, col=48, col_span=5,  row=6, row_span=1, label='⬢'),  # UNCERTAIN, see module docstring
+    # UNCERTAIN, see module docstring
+    Key('rctrl',     0x009b, ZONE_KEYBOARD, col=48, col_span=5,  row=6, row_span=1, label='⬢'),
     Key('up',        0x009d, ZONE_KEYBOARD, col=55, col_span=3,  row=6, row_span=1, label='↑'),
     Key('num0',      0x00a3, ZONE_KEYBOARD, col=62, col_span=6,  row=6, row_span=1, label='0'),
     Key('numdot',    0x00a5, ZONE_KEYBOARD, col=68, col_span=3,  row=6, row_span=1, label='.'),
