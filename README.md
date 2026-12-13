@@ -155,7 +155,7 @@ Requires **Python 3.10+**; CI runs on 3.10 and 3.13. Linux with USB HID access (
 Clone to `/opt/legion-spectrum-control` and create the venv there, which is where the systemd unit expects it.
 
 ```bash
-sudo git clone https://github.com/alstergee/legion-spectrum-control.git /opt/legion-spectrum-control
+sudo git clone https://github.com/LisaDaVinchie/legion-spectrum-control.git /opt/legion-spectrum-control
 cd /opt/legion-spectrum-control && sudo python3 -m venv venv
 ```
 
