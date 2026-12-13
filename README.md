@@ -42,7 +42,7 @@ Two models are supported. The model is resolved from the USB product id of the d
 | Legion Pro 7 16IAX10H | `C197` | 101 per-key LEDs | 28 LEDs | lid logo |
 | Legion 5 Gen 10 15IRX10 | `C195` | 24 RGB zones (named 0..23) | none | none |
 
-The 24-zone model is drawn as 24 equal-width, full-height vertical strips, left to right, as other Legion tools draw it; the web UI shows the keys faintly underneath and tints each key with the color of the strip its centre falls in. The keycode set it uses (0x0001-0x0014 and 0x0016-0x0019) is still being verified on hardware, since other tools use 0x0001-0x0018.
+The 24-zone model is drawn as 24 equal-width, full-height vertical strips, left to right, as other Legion tools draw it; the web UI shows the keys faintly underneath and tints each key with the color of the strip its centre falls in. Its keycodes (0x0001-0x0018, zone n = code n+1) are confirmed on hardware and match Lenovo Legion Toolkit and legion-control-linux.
 
 Every other Linux RGB tool for Legion laptops tops out at 4-zone control. On the Pro 7 the Gen 10 Spectrum hardware supports **individual key addressing**, with 101 keys, 28 perimeter accent LEDs and the lid logo all independently controllable. This project is the first and only open-source implementation of that protocol on Linux.
 
@@ -358,7 +358,7 @@ Header format: `[0x07, operation_type, size_lo, 0x03]`
 | Model | BIOS | CPU | GPU | Status |
 |-------|------|-----|-----|--------|
 | Legion Pro 7 16IAX10H (83F5) | Q7CN | Intel Arrow Lake | RTX 5090 | Full per-key + perimeter + logo working |
-| Legion 5 Gen 10 15IRX10 | - | - | - | 24 equal vertical strips, left to right; keycode set (0x0001-0x0014, 0x0016-0x0019) still to be confirmed on hardware, other tools use 0x0001-0x0018 |
+| Legion 5 Gen 10 15IRX10 | - | - | - | 24 equal vertical strips, left to right; keycodes 0x0001-0x0018 (zone n = code n+1) confirmed on hardware |
 
 If you test on another model, open an issue with your results.
 
