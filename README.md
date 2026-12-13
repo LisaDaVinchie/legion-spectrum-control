@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/LisaDaVinchie/legion-spectrum-control/actions/workflows/ci.yml/badge.svg)](https://github.com/LisaDaVinchie/legion-spectrum-control/actions/workflows/ci.yml) ![pylint](https://img.shields.io/badge/pylint-8.75-yellowgreen)
 
-**The only open-source per-key RGB controller for Lenovo Legion Gen 10 laptops on Linux.** A CLI and a web UI for full per-key lighting control via the ITE 8258 Spectrum controller (USB HID `048d:c197`), with no runtime dependencies.
+**The only open-source per-key RGB controller for Lenovo Legion Gen 10 laptops on Linux.** A CLI and a web UI for lighting control via the ITE 8258 Spectrum controller (USB HID `048d:c197` or `048d:c195`, depending on the model), with no runtime dependencies.
 
 ## Table of contents
 
@@ -35,16 +35,27 @@
 
 ## Overview
 
-Built and tested on the **Lenovo Legion Pro 7 16IAX10H** (83F5, Intel Arrow Lake / RTX 5090). Should work on any Gen 10 Legion with Spectrum RGB (22x9 full-spectrum layout).
+Two models are supported. The model is resolved from the USB product id of the detected device (`LEGION_MODEL_PID` overrides it):
 
-Every other Linux RGB tool for Legion laptops tops out at 4-zone control. The Gen 10 Spectrum hardware supports **individual key addressing** — 101 keys, 28 perimeter accent LEDs, and the lid logo, all independently controllable. This project is the first and only open-source implementation of that protocol on Linux.
+| Model | USB PID | Keyboard | Perimeter | Logo |
+|-------|---------|----------|-----------|------|
+| Legion Pro 7 16IAX10H | `C197` | 101 per-key LEDs | 28 LEDs | lid logo |
+| Legion 5 Gen 10 15IRX10 | `C195` | 24 RGB zones (named 0..23) | none | none |
 
-- **Per-key RGB** — set every key to a different color
-- **28 perimeter accent LEDs** — rear, side, and front chassis edges
-- **Lid LEGION logo** — independent on/off and color
+The 24-zone layout's arrow zones (17-19) and numpad zones (21-23) are confirmed; the order of the other slices is the current best description.
+
+Every other Linux RGB tool for Legion laptops tops out at 4-zone control. On the Pro 7 the Gen 10 Spectrum hardware supports **individual key addressing**, with 101 keys, 28 perimeter accent LEDs and the lid logo all independently controllable. This project is the first and only open-source implementation of that protocol on Linux.
+
+The web UI and the CLI adapt to the detected model: the UI draws its keyboard, zones, presets and calibration from the `GET /model` endpoint, and hides the perimeter and logo controls and the key-specific presets (FPS, MOBA, MMO, Racing, creative-app) when the model lacks them. On the 24-zone model the CLI presets (`white`, `rgb`, `stealth`, `on`) skip the zones it lacks, and `logo` exits with an error.
+
+Features (availability depends on the model):
+
+- **Per-key RGB** (Pro 7) or **24-zone RGB** (Legion 5) — set every key or zone to a different color
+- **28 perimeter accent LEDs** (Pro 7) — rear, side, and front chassis edges
+- **Lid LEGION logo** (Pro 7) — independent on/off and color
 - **12 built-in effects** — static, rainbow-wave, color-pulse, rain, ripple, type-reactive, and more
 - **Multi-zone** — different effects on keyboard, perimeter, and logo simultaneously
-- **Key groups** — WASD, arrows, numpad, F-keys as named groups
+- **Key groups** — named groups per model: WASD, arrows, numpad, F-keys (Pro 7); arrows, numpad (Legion 5)
 - **Named colors + hex + RGB** — `red`, `#FF8800`, `255,128,0`
 - **Web UI** with hardware monitoring (fan speeds, temps, platform profile)
 - **No dependencies** — stdlib only (Python 3.10+, `fcntl`, `struct`, `http.server`)
@@ -131,6 +142,7 @@ flowchart TB
     effects --> utils
     utils --> models
     web --> effects
+    web --> models
     web --> utils
 
     classDef entry fill:#bfdbfe,stroke:#1d4ed8,stroke-width:2px,color:#1f2937
@@ -142,7 +154,7 @@ flowchart TB
     style entry fill:#eff6ff,stroke:#1d4ed8,stroke-dasharray:4 2
     style core fill:#fffbeb,stroke:#b45309,stroke-dasharray:4 2
     style base fill:#f0fdf4,stroke:#15803d,stroke-dasharray:4 2
-    linkStyle 0,1,2,3,4,5,6,7 stroke:#6b7280,stroke-width:1.5px
+    linkStyle 0,1,2,3,4,5,6,7,8 stroke:#6b7280,stroke-width:1.5px
 ```
 <!-- END package-graph -->
 
@@ -205,10 +217,11 @@ sudo python3 -m cli.spectrum_ctl status
 sudo python3 -m web.spectrum_web
 ```
 
-`keymap` does not need the device; `LEGION_MODEL_PID` forces a keyboard model (the model registry documents it):
+`keymap` prints the model name and its keys. It does not need the device, but without one it needs `LEGION_MODEL_PID` (`C197` or `C195`) and exits with an error naming the variable otherwise. The model registry documents it:
 
 ```bash
 cd src && LEGION_MODEL_PID=C197 python3 -m cli.spectrum_ctl keymap
+cd src && LEGION_MODEL_PID=C195 python3 -m cli.spectrum_ctl keymap
 ```
 
 ## Usage
@@ -233,7 +246,7 @@ sudo spectrum-ctl stealth
 
 The web UI runs on `http://localhost:5555` and provides:
 
-- **Status**: brightness slider, logo toggle, profile info
+- **Status**: brightness slider, logo toggle (when the model has a logo), profile info
 - **Quick Presets**: one-click lighting modes (Lights On, All Off, Rainbow, White Keys, etc.)
 - **Custom Effect**: pick effect, zones, colors, and speed
 - **Hardware Monitor**: live fan speeds, temps, and platform profile from the `legion-laptop` kernel module
@@ -243,11 +256,11 @@ The web UI runs on `http://localhost:5555` and provides:
 
 ```
 BASIC CONTROLS:
-  status                          Show brightness, profile, logo
+  status                          Show model, brightness, profile, logo (if any)
   off                             All lights off (brightness 0)
   on                              All LEDs white, full brightness, logo on
   brightness N                    Set brightness 0-9
-  logo on|off                     Toggle LEGION lid logo
+  logo on|off                     Toggle LEGION lid logo (errors on models without one)
 
 QUICK PRESETS:
   white                           White keyboard, perimeter off
@@ -259,7 +272,7 @@ PRESETS (apply to zones):
 
   Effects: static, rainbow-wave, screw-rainbow, color-change, color-pulse,
            color-wave, smooth, rain, ripple, type
-  Zones:   keyboard, perimeter, logo, all
+  Zones:   keyboard, perimeter, logo, all (Pro 7); keyboard, all (Legion 5)
   Colors:  white, red, green, blue, cyan, magenta, yellow, orange, purple,
            pink, off, #RRGGBB, or R,G,B
 
@@ -274,8 +287,9 @@ PER-KEY:
   keys KEYCODE:COLOR [KEYCODE:COLOR ...]
   keys wasd:red arrows:blue esc:orange
 
-KEY GROUPS:
-  wasd, arrows, numpad, fkeys
+KEY GROUPS (run `keymap` for the detected model's):
+  Pro 7:     wasd, arrows, numpad, fkeys
+  Legion 5:  arrows, numpad (zones are named 0..23)
 ```
 
 ### Linux driver setup (Gen 10)
@@ -333,17 +347,18 @@ Header format: `[0x07, operation_type, size_lo, 0x03]`
 
 | Component | Details |
 |-----------|---------|
-| Controller | ITE 8258 (USB HID `048d:c197`) |
-| Keyboard | 101 per-key LEDs, 22x9 matrix |
-| Perimeter | 28 accent LEDs (18 rear + 10 side/front) |
-| Logo | 1 LED behind lid "LEGION" text |
-| Zones | keyboard, perimeter, logo, all |
+| Controller | ITE 8258 (USB HID `048d:c197` Pro 7, `048d:c195` Legion 5) |
+| Keyboard | Pro 7: 101 per-key LEDs, 22x9 matrix. Legion 5: 24 zones |
+| Perimeter | Pro 7 only: 28 accent LEDs (18 rear + 10 side/front) |
+| Logo | Pro 7 only: 1 LED behind lid "LEGION" text |
+| Zones | Pro 7: keyboard, perimeter, logo, all. Legion 5: keyboard |
 
 ## Tested On
 
 | Model | BIOS | CPU | GPU | Status |
 |-------|------|-----|-----|--------|
 | Legion Pro 7 16IAX10H (83F5) | Q7CN | Intel Arrow Lake | RTX 5090 | Full per-key + perimeter + logo working |
+| Legion 5 Gen 10 15IRX10 | - | - | - | 24 zone keycodes confirmed on hardware; arrow and numpad zone positions confirmed, order of the other slices is a best description |
 
 If you test on another model, open an issue with your results.
 
