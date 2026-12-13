@@ -78,3 +78,10 @@
   `keys 0x0019:red` on the laptop. With equal strips the arrows fall under
   zones 16-18, one off from the `arrows` group (17-19), which fits either
   numbering being off by one.
+- 24-zone keycodes settled on hardware: `keys 0x0015:red` lights a zone,
+  `keys 0x0019:red` does not. The C195 model now uses 0x0001-0x0018 (zone n
+  = code n + 1), as Lenovo Legion Toolkit and legion-control-linux do. Its
+  key groups are now derived from the strip geometry (the strip under each
+  key's centre, the rule the web UI tints with) instead of hand-written:
+  `arrows` = zones 17-18 (0x0012-0x0013), `numpad` = zones 20-23
+  (0x0015-0x0018). The old `numpad` group included the dead 0x0019.

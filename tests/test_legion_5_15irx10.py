@@ -5,7 +5,8 @@ from models.legion_5_15irx10 import MODEL
 from models.registry import get_model
 from web.model_payload import model_payload
 
-CONFIRMED_CODES = list(range(0x0001, 0x0015)) + list(range(0x0016, 0x001A))
+# Confirmed on hardware: 0x0015 lights a zone, 0x0019 does not.
+CONFIRMED_CODES = list(range(0x0001, 0x0019))
 
 
 def test_registered_under_c195():
@@ -22,9 +23,10 @@ def test_only_the_keyboard_zone():
     assert MODEL.zone_codes == {ZONE_KEYBOARD: CONFIRMED_CODES, "all": [ALL_KEY]}
 
 
-def test_groups_resolve_to_arrow_and_numpad_codes():
-    assert MODEL.resolve_group("arrows") == [0x0012, 0x0013, 0x0014]
-    assert MODEL.resolve_group("numpad") == [0x0017, 0x0018, 0x0019]
+def test_groups_are_the_strips_under_those_keys():
+    assert MODEL.groups == {"arrows": ["17", "18"], "numpad": ["20", "21", "22", "23"]}
+    assert MODEL.resolve_group("arrows") == [0x0012, 0x0013]
+    assert MODEL.resolve_group("numpad") == [0x0015, 0x0016, 0x0017, 0x0018]
 
 
 def test_tiles_fit_the_grid_without_overlap():
