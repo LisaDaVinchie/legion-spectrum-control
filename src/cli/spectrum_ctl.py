@@ -15,13 +15,13 @@ Zones:
 
 import sys
 
-from models.legion_pro7_16iax10h import ZONES, MODEL
+from models.legion_pro7_16iax10h import ZONES
 from models import get_model_for_detected_pid
 from utils.protocol_operations import (
     get_brightness, set_brightness,
     set_profile, set_profile_default, set_logo_status
 )
-from utils.cli_helpers import open_device, resolve_key
+from utils.cli_helpers import format_keymap, open_device, resolve_key
 from utils.checks import get_info, status
 
 from effects.commands import (
@@ -90,10 +90,6 @@ QUICK PRESETS:
   stealth                         All lights completely off
 """)
 
-KEY_NAMES = keyboard_model.by_code
-
-KEY_GROUPS = MODEL.zones
-
 
 def main():
     if len(sys.argv) < 2:
@@ -102,6 +98,10 @@ def main():
 
     cmd = sys.argv[1].lower()
 
+    if cmd == 'keymap':
+        # Pure lookup: no device needed.
+        print(format_keymap(keyboard_model, ZONES))
+        return
 
     dev = open_device()
 
@@ -242,7 +242,7 @@ def main():
                 if len(parts) != 2:
                     print(f"Invalid: {arg}. Use KEY:COLOR (e.g. wasd:red)")
                     sys.exit(1)
-                keycodes = resolve_key(parts[0])
+                keycodes = resolve_key(parts[0], keyboard_model)
                 color = parse_color(parts[1])
                 for kc in keycodes:
                     key_colors[kc] = color
@@ -251,19 +251,6 @@ def main():
             if get_brightness(dev) == 0:
                 set_brightness(dev, 3)
             print(f"Set {len(key_colors)} individual keys")
-
-        elif cmd == 'keymap':
-            print("KEY NAMES:")
-            for name, kc in sorted(KEY_NAMES.items(), key=lambda x: x[1]):
-                print(f"  {name:15s} 0x{kc:04x}")
-            print()
-            print("KEY GROUPS:")
-            for name, keys in KEY_GROUPS.items():
-                print(f"  {name:15s} {', '.join(keys)}")
-            print()
-            print("ZONES:")
-            for name, keys in ZONES.items():
-                print(f"  {name:15s} {len(keys)} keys")
 
         else:
             print(f"Unknown command: {cmd}")

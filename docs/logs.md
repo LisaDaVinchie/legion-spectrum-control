@@ -16,6 +16,9 @@
 - Added the first pytest suite (`tests/`): HID request framing, PID matching,
   effect encoding, color parsing, model validation and registry, and
   import smoke tests for both entry points. 22 tests, no hardware needed.
-- Known issue, not fixed here: `utils.cli_helpers.resolve_key` (used by the
-  `keys` command) and the CLI `keymap` command still use `by_code` as a
-  name → code map and `MODEL.zones` (a set) as a group map.
+- Fixed the CLI `keys` and `keymap` commands: `resolve_key` now takes the
+  `KeyboardModel` and uses its `by_name` and `groups` (it was using
+  `by_code` and the `zones` set). Keymap rendering moved to
+  `utils.cli_helpers.format_keymap`, and `keymap` no longer opens the HID
+  device, so it works without the laptop (e.g. with `LEGION_MODEL_PID`).
+  6 new tests in `tests/test_cli_helpers.py`.
