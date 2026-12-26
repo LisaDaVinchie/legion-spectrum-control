@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from dbus_service.service import BUS_NAME, CONTROL_ACTION, INTERFACE
+from desktop.spectrum_app import APP_ID
 
 PACKAGING = Path(__file__).resolve().parent.parent / 'packaging'
 BUS_POLICY = PACKAGING / 'dbus' / f'{BUS_NAME}.conf'
@@ -107,3 +108,52 @@ def test_install_refuses_a_venv_without_the_daemon(tmp_path):
 
 def test_install_rejects_unknown_options(tmp_path, venv):
     assert _install(tmp_path / 'root', venv, '--force').returncode == 2
+
+
+# --- desktop launcher ---------------------------------------------------------
+
+DESKTOP = PACKAGING / 'desktop'
+LAUNCHER = DESKTOP / f'{APP_ID}.desktop'
+ICON = DESKTOP / f'{APP_ID}.svg'
+INSTALL_DESKTOP = PACKAGING / 'install-desktop.sh'
+
+
+def test_launcher_names_the_icon_and_window_by_the_app_id():
+    entry = _ini(LAUNCHER)['Desktop Entry']
+    assert (entry['Type'], entry['Exec']) == ('Application', 'spectrum-desktop')
+    assert entry['Icon'] == entry['StartupWMClass'] == APP_ID
+    assert entry['Terminal'] == 'false'
+
+
+def test_icon_is_a_square_svg():
+    root = ET.parse(ICON).getroot()
+    assert root.tag == '{http://www.w3.org/2000/svg}svg'
+    assert root.get('width') == root.get('height')
+
+
+def _install_desktop(data_home, venv, *args):
+    if shutil.which('bash') is None:
+        pytest.skip("bash is not installed")
+    env = {**os.environ, 'XDG_DATA_HOME': str(data_home), 'VENV': str(venv)}
+    return subprocess.run(['bash', str(INSTALL_DESKTOP), *args], env=env,
+                          capture_output=True, text=True, check=False)
+
+
+def test_install_desktop_for_the_user(tmp_path, venv):
+    (venv / 'bin' / 'spectrum-desktop').write_text('#!/bin/sh\n', encoding='utf-8')
+    (venv / 'bin' / 'spectrum-desktop').chmod(0o755)
+    data = tmp_path / 'share'
+    result = _install_desktop(data, venv)
+    assert result.returncode == 0, result.stderr
+    launcher = data / 'applications' / LAUNCHER.name
+    icon = data / 'icons/hicolor/scalable/apps' / ICON.name
+    assert _ini(launcher)['Desktop Entry']['Exec'] == f'{venv}/bin/spectrum-desktop'
+    assert icon.read_bytes() == ICON.read_bytes()
+
+    assert _install_desktop(data, venv, '--uninstall').returncode == 0
+    assert not launcher.exists() and not icon.exists()
+
+
+def test_install_desktop_refuses_a_venv_without_the_app(tmp_path, venv):
+    result = _install_desktop(tmp_path / 'share', venv)
+    assert result.returncode == 1 and 'spectrum-desktop' in result.stderr

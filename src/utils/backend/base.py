@@ -74,3 +74,6 @@ class SpectrumBackend(ABC):
     @abstractmethod
     def set_logo(self, on: bool) -> None:
         """Switch the lid logo on or off; ValueError on a model without one."""
+
+    def close(self) -> None:
+        """Release connections or threads; the default holds none."""

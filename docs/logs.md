@@ -171,3 +171,21 @@
   crashed the request; both now answer 503 with `{error}`, which the page
   already shows. Tests drive the web handler -> `DBusBackend` -> private bus
   -> daemon service -> fake backend chain end to end. 202 tests pass.
+- Step 6: desktop app. `desktop/spectrum_app.py` (`spectrum-desktop`)
+  starts the web server on 127.0.0.1 on a free port in a thread and shows
+  it in a pywebview window; closing it stops the server and calls the new
+  `SpectrumBackend.close()` (no-op by default; `DBusBackend` disconnects).
+  The backend is picked as for `spectrum-web`, so as a normal user it goes
+  through spectrum-daemon. `GLib.set_prgname` gives the window the app id
+  `io.github.lisadavinchie.LegionSpectrum`, which GNOME on Wayland matches
+  to the launcher for the dock icon. Engine chosen: GTK WebKit (the system
+  already has WebKit2GTK 4.1); Qt WebEngine would have added ~150-200 MB.
+  pywebview's own `gtk` extra pins PyGObject 3.50.0 (girepository-1.0), so
+  the project's `desktop` extra lists pywebview and a current PyGObject
+  (3.58.2 built here after `apt install libgirepository-2.0-dev
+  libcairo2-dev pkg-config`). `packaging/desktop/` holds the launcher and
+  an original SVG icon (a keyboard with spectrum-lit keys);
+  `packaging/install-desktop.sh` installs them per user (`VENV`,
+  `XDG_DATA_HOME`, `--uninstall`). Tests replace pywebview with a fake that
+  loads the page. A real launch ran 8 s without errors (window not checked
+  by eye). 215 tests pass.

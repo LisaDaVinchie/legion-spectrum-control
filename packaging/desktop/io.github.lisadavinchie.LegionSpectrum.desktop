@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Legion Spectrum Control
+GenericName=Keyboard Lighting
+Comment=Per-key RGB lighting for Lenovo Legion Gen 10 laptops
+Exec=spectrum-desktop
+Icon=io.github.lisadavinchie.LegionSpectrum
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=RGB;keyboard;lighting;backlight;Legion;
+StartupNotify=true
+StartupWMClass=io.github.lisadavinchie.LegionSpectrum

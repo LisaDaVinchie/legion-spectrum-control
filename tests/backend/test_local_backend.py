@@ -122,3 +122,9 @@ def test_set_logo_needs_a_logo(device):
     device["pid"] = "C195"
     with pytest.raises(ValueError, match="no lid logo"):
         LocalBackend().set_logo(True)
+
+
+def test_close_is_a_harmless_default():
+    backend = LocalBackend()
+    backend.close()
+    backend.close()

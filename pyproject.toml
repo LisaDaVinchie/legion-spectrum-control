@@ -16,6 +16,14 @@ dependencies = []
 daemon = [
     "dbus-fast>=5.2.0,<6",  # ranges: installed 5.2.0; no dependents cap it
 ]
+# The desktop app (spectrum-desktop): pywebview on GTK WebKit, plus dbus-fast to
+# reach spectrum-daemon without root. PyGObject builds against system headers:
+# sudo apt install libgirepository-2.0-dev libcairo2-dev pkg-config
+desktop = [
+    "dbus-fast>=5.2.0,<6",  # ranges: installed 5.2.0; no dependents cap it
+    "pywebview>=6.2.1,<7",  # ranges: installed 6.2.1; no dependents cap it
+    "PyGObject>=3.58.2,<4",  # ranges: installed 3.58.2; no dependents cap it
+]
 dev = [
     "pytest>=9.2.0,<10",  # ranges: installed 9.2.0; no dependents cap it
     "pylint>=4.0.8,<5",  # ranges: installed 4.0.8; no dependents cap it
@@ -25,6 +33,7 @@ dev = [
 spectrum-ctl = "cli.spectrum_ctl:main"
 spectrum-web = "web.spectrum_web:main"
 spectrum-daemon = "dbus_service.spectrum_daemon:main"
+spectrum-desktop = "desktop.spectrum_app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

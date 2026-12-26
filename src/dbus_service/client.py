@@ -74,7 +74,7 @@ class DBusBackend(SpectrumBackend):
         self._loop.close()
 
     def close(self) -> None:
-        """Disconnect and stop the client's event loop."""
+        """Disconnect and stop the client's event loop; call it once."""
         self._loop.call_soon_threadsafe(self._bus.disconnect)
         self._stop_loop()
 

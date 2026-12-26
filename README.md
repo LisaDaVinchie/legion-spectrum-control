@@ -18,10 +18,12 @@
   - [4. Install the web UI as a service (optional)](#4-install-the-web-ui-as-a-service-optional)
   - [5. Optional: hardware monitor](#5-optional-hardware-monitor)
   - [6. Optional: D-Bus daemon (work in progress)](#6-optional-d-bus-daemon-work-in-progress)
+  - [7. Optional: desktop app](#7-optional-desktop-app)
 - [Quickstart](#quickstart)
 - [Usage](#usage)
   - [Quick demo](#quick-demo)
   - [Web UI](#web-ui)
+  - [Desktop app](#desktop-app)
   - [CLI reference](#cli-reference)
   - [Linux driver setup (Gen 10)](#linux-driver-setup-gen-10)
 - [Protocol](#protocol)
@@ -59,7 +61,8 @@ Features (availability depends on the model):
 - **Key groups** — named groups per model: WASD, arrows, numpad, F-keys (Pro 7); arrows, numpad (Legion 5)
 - **Named colors + hex + RGB** — `red`, `#FF8800`, `255,128,0`
 - **Web UI** with hardware monitoring (fan speeds, temps, platform profile)
-- **No dependencies** for the CLI and web UI — stdlib only (Python 3.11+, `fcntl`, `struct`, `http.server`); the optional D-Bus daemon needs the `daemon` extra
+- **Desktop app** — the web UI in a native window, no sudo with the daemon
+- **No dependencies** for the CLI and web UI — stdlib only (Python 3.11+, `fcntl`, `struct`, `http.server`); the optional D-Bus daemon and desktop app need the `daemon` and `desktop` extras
 
 ![Legion Spectrum Control Web UI](screenshot.png)
 
@@ -79,6 +82,7 @@ legion-spectrum-control/
 ├── src/                         # the code; run as `python -m <package>.<script>` from here
 │   ├── cli/                     # `spectrum_ctl.py`, the `spectrum-ctl` command line
 │   ├── web/                     # `spectrum_web.py`, the HTTP server over a `SpectrumBackend`
+│   ├── desktop/                 # `spectrum_app.py`, the desktop app (no sudo)
 │   ├── dbus_service/            # `spectrum_daemon.py`, the privileged D-Bus service
 │   ├── effects/                 # effect packets, zone commands and the quick presets
 │   ├── models/                  # keyboard layouts per laptop model and the PID registry
@@ -88,7 +92,7 @@ legion-spectrum-control/
 ├── tests/                       # pytest suite, no hardware needed
 ├── .github/                     # CI workflow: pylint errors-only and pytest on Python 3.11 and 3.13
 ├── docs/                        # dated log of code changes
-├── packaging/                   # system files and installer for the D-Bus daemon
+├── packaging/                   # system files and installers for the D-Bus daemon and the desktop app
 ├── spectrum-web.service         # systemd unit that runs the web UI
 ├── screenshot.png               # screenshot of the web UI
 └── LICENSE                      # MIT license
@@ -104,6 +108,7 @@ Virtual environments (`venv/`), build output and local tooling (`.claude/`, `.vs
 | `src/` | The code, one package per concern: the two entry points (`cli`, `web`), the lighting effects, the keyboard models and the shared HID helpers (see [Repository layout](#repository-layout)) |
 | `src/cli/` | `spectrum_ctl.py` parses the commands (`status`, `preset`, `multi`, `keys`, `keymap`, ...) and calls the effects and the protocol operations (see [Quickstart](#quickstart)) |
 | `src/web/` | `spectrum_web.py` serves the web UI on port 5555 and translates its JSON API into calls on a `SpectrumBackend`; `commands.py` maps the page's `spectrum-ctl` style commands to typed backend calls (see [Quickstart](#quickstart)) |
+| `src/desktop/` | `spectrum_app.py` starts the web server on 127.0.0.1 on a free port and shows it in a pywebview window (GTK WebKit); without root it reaches the hardware through `spectrum-daemon` |
 | `src/dbus_service/` | `spectrum_daemon.py` owns `io.github.lisadavinchie.LegionSpectrum1` on the system bus; `service.py` holds the method table, argument checks and polkit gate, `authorizer.py` asks polkit, `bus.py` dispatches the calls and serves the introspection XML, and `client.py` holds `DBusBackend`, the unprivileged client the web UI uses without root |
 | `src/utils/backend/` | `base.py` defines `SpectrumBackend`; `local.py` implements it in-process (needs root) on top of `sysfs.py` (platform LEDs, fans, temperatures), `hid_preview.py` (static keys and effect groups) and `model_payload.py` (the model layout as JSON) |
 | `src/effects/` | `builder.py` builds and sends effect packets, `commands.py` holds the effect names and the `preset` / `multi` / `keys` commands, and `presets.py` the quick presets (`white`, `rgb`, `stealth`, lights on and off) |
@@ -113,7 +118,7 @@ Virtual environments (`venv/`), build output and local tooling (`.claude/`, `.vs
 | `tests/` | Unit tests for the CLI helpers, the effects, the HID helpers, the web preview, the models and the entry points; no device is touched (see [Testing](#testing)) |
 | `.github/` | `workflows/ci.yml`, which installs the project and runs `python -m pylint --errors-only src` and `python -m pytest` (see [Testing](#testing)) |
 | `docs/` | `logs.md`, the record of changes and decisions |
-| `packaging/` | `dbus/` (system bus policy and activation file), `polkit/` (the `control` action), `systemd/` (the hardened, D-Bus-activated unit) and `install.sh`, which installs or removes them (see [Installation](#installation)) |
+| `packaging/` | `dbus/` (system bus policy and activation file), `polkit/` (the `control` action), `systemd/` (the hardened, D-Bus-activated unit) and `install.sh`, which installs or removes them as root; `desktop/` (launcher and icon) and `install-desktop.sh`, which installs them for the current user (see [Installation](#installation)) |
 | `spectrum-web.service` | systemd unit that starts `/opt/legion-spectrum-control/venv/bin/spectrum-web` (see [Installation](#installation)) |
 <!-- END layout-table -->
 
@@ -131,6 +136,7 @@ flowchart TB
         cli["⌨️ cli"]
         web["🌐 web"]
         dbus_service["🛡️ dbus_service"]
+        desktop["🖥️ desktop"]
     end
     subgraph core["⚙️ Core"]
         direction LR
@@ -149,6 +155,8 @@ flowchart TB
     dbus_service --> effects
     dbus_service --> models
     dbus_service --> utils
+    desktop --> utils
+    desktop --> web
     effects --> models
     effects --> utils
     utils --> effects
@@ -159,7 +167,7 @@ flowchart TB
     web --> utils
 
     classDef entry fill:#bfdbfe,stroke:#1d4ed8,stroke-width:2px,color:#1f2937
-    class cli,web,dbus_service entry
+    class cli,web,dbus_service,desktop entry
     classDef core fill:#fde68a,stroke:#b45309,stroke-width:2px,color:#1f2937
     class effects core
     classDef base fill:#bbf7d0,stroke:#15803d,stroke-width:2px,color:#1f2937
@@ -167,8 +175,8 @@ flowchart TB
     style entry fill:#eff6ff,stroke:#1d4ed8,stroke-dasharray:4 2
     style core fill:#fffbeb,stroke:#b45309,stroke-dasharray:4 2
     style base fill:#f0fdf4,stroke:#15803d,stroke-dasharray:4 2
-    linkStyle 0,1,2,3,4,5,6,7,9,10,11,12,13 stroke:#6b7280,stroke-width:1.5px
-    linkStyle 8 stroke:#dc2626,stroke-width:2px
+    linkStyle 0,1,2,3,4,5,6,7,8,9,11,12,13,14,15 stroke:#6b7280,stroke-width:1.5px
+    linkStyle 10 stroke:#dc2626,stroke-width:2px
 ```
 <!-- END package-graph -->
 
@@ -252,7 +260,32 @@ To remove the files again, run `sudo packaging/install.sh --uninstall`.
 - **Read** methods `GetModel`, `GetSensors` and `GetStatus` return JSON strings and are open to every caller.
 - **Write** methods `SetLed`, `SetStaticKeys`, `SetEffectGroups`, `ApplyPreset`, `ApplyZoneEffects`, `SetBrightness` and `SetLogo` require the polkit action `io.github.lisadavinchie.LegionSpectrum1.control` (no password for the active local session, admin password otherwise); arguments are validated before the hardware is touched.
 
-This is unfinished: the web UI uses the daemon when run without root (see [Web UI](#web-ui)); a desktop app is still to come.
+This is unfinished: the web UI uses the daemon when run without root (see [Web UI](#web-ui)); the desktop app is step 7.
+
+### 7. Optional: desktop app
+
+`spectrum-desktop` opens the web UI in a native window (pywebview on GTK WebKit). It needs the daemon from step 6 to work without sudo.
+
+1. Install the system headers for building PyGObject (Ubuntu/Debian). WebKit2GTK 4.1 (`gir1.2-webkit2-4.1`) must also be present; it is preinstalled on Ubuntu GNOME.
+
+   ```bash
+   sudo apt install libgirepository-2.0-dev libcairo2-dev pkg-config
+   ```
+
+2. Install the extra into the service venv (it also brings `dbus-fast`):
+
+   ```bash
+   cd /opt/legion-spectrum-control
+   venv/bin/pip install '.[desktop]'
+   ```
+
+3. Install the launcher and icon for the current user, without sudo, into `~/.local/share` (`XDG_DATA_HOME` is honoured). "Legion Spectrum Control" then appears in the app grid.
+
+   ```bash
+   packaging/install-desktop.sh
+   ```
+
+   Set `VENV=<path>` if the venv is not `/opt/legion-spectrum-control/venv`; it must contain `bin/spectrum-desktop`. To remove the files again, run `packaging/install-desktop.sh --uninstall`.
 
 ## Quickstart
 
@@ -316,6 +349,21 @@ venv/bin/spectrum-web
 ```
 
 Without the daemon, the page shows "spectrum-daemon is not available ... install it with packaging/install.sh". A non-loopback `--host` on the `dbus` backend prints a warning: the server then acts with the user's polkit rights for anyone who can reach it.
+
+### Desktop app
+
+`spectrum-desktop` starts the web server on 127.0.0.1 on a free port in the background, shows it in a native window and stops it when the window closes. Install it with [Installation](#7-optional-desktop-app) step 7, or run it directly from the repository's venv:
+
+```bash
+venv/bin/spectrum-desktop
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--backend auto\|local\|dbus` | `auto` | As for `spectrum-web`: `auto` uses the daemon unless run as root |
+| `--debug` | off | Enable the web inspector |
+
+It needs no sudo when `spectrum-daemon` is installed (step 6); without it the page shows the "spectrum-daemon is not available" hint.
 
 ### CLI reference
 
@@ -444,7 +492,7 @@ venv/bin/python -m pytest
 venv/bin/python -m pylint --errors-only src
 ```
 
-CI (`.github/workflows/ci.yml`) runs both on Python 3.11 and 3.13. The pylint badge is edited by hand when the score moves.
+CI (`.github/workflows/ci.yml`) runs both on Python 3.11 and 3.13. It does not install PyGObject: the desktop tests use a fake pywebview. The pylint badge is edited by hand when the score moves.
 
 ## Keeping this README current
 
