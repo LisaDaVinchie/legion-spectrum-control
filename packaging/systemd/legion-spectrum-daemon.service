@@ -1,0 +1,37 @@
+# systemd unit for spectrum-daemon, started on demand by D-Bus activation
+# (no [Install] section: nothing needs to enable it).
+# Installed to /etc/systemd/system/ by packaging/install.sh, which rewrites
+# ExecStart to the virtualenv it is given.
+[Unit]
+Description=Legion Spectrum lighting D-Bus service
+Documentation=https://github.com/LisaDaVinchie/legion-spectrum-control
+
+[Service]
+Type=dbus
+BusName=io.github.lisadavinchie.LegionSpectrum1
+ExecStart=/opt/legion-spectrum-control/venv/bin/spectrum-daemon
+Restart=on-failure
+
+# Hardening. The daemon runs as root only to own /dev/hidraw* (root:root
+# 0600) and the /sys/class/leds brightness files; as their owner it needs
+# no capabilities at all. /dev and /sys stay reachable: no PrivateDevices
+# and no ProtectKernelTunables, which would hide or freeze them.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

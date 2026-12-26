@@ -88,6 +88,7 @@ legion-spectrum-control/
 ├── tests/                       # pytest suite, no hardware needed
 ├── .github/                     # CI workflow: pylint errors-only and pytest on Python 3.11 and 3.13
 ├── docs/                        # dated log of code changes
+├── packaging/                   # system files and installer for the D-Bus daemon
 ├── spectrum-web.service         # systemd unit that runs the web UI
 ├── screenshot.png               # screenshot of the web UI
 └── LICENSE                      # MIT license
@@ -112,6 +113,7 @@ Virtual environments (`venv/`), build output and local tooling (`.claude/`, `.vs
 | `tests/` | Unit tests for the CLI helpers, the effects, the HID helpers, the web preview, the models and the entry points; no device is touched (see [Testing](#testing)) |
 | `.github/` | `workflows/ci.yml`, which installs the project and runs `python -m pylint --errors-only src` and `python -m pytest` (see [Testing](#testing)) |
 | `docs/` | `logs.md`, the record of changes and decisions |
+| `packaging/` | `dbus/` (system bus policy and activation file), `polkit/` (the `control` action), `systemd/` (the hardened, D-Bus-activated unit) and `install.sh`, which installs or removes them (see [Installation](#installation)) |
 | `spectrum-web.service` | systemd unit that starts `/opt/legion-spectrum-control/venv/bin/spectrum-web` (see [Installation](#installation)) |
 <!-- END layout-table -->
 
@@ -222,14 +224,34 @@ The `legion-laptop` kernel module from [LenovoLegionLinux](https://github.com/jo
 
 The `daemon` extra installs `dbus-fast` for the `spectrum-daemon` command, a privileged service on the system bus (name and interface `io.github.lisadavinchie.LegionSpectrum1`, object `/io/github/lisadavinchie/LegionSpectrum1`).
 
-```bash
-venv/bin/pip install -e '.[daemon]'
-```
+1. Install the extra into the service venv:
+
+   ```bash
+   cd /opt/legion-spectrum-control
+   venv/bin/pip install '.[daemon]'
+   ```
+
+2. Install the D-Bus policy, D-Bus activation file, polkit action and systemd unit from `packaging/` (it then runs `systemctl daemon-reload` and `systemctl reload dbus`). The unit has no `[Install]` section: D-Bus starts it on the first call, so no `systemctl enable` is needed.
+
+   ```bash
+   sudo packaging/install.sh
+   ```
+
+   Set `VENV=<path>` if the venv is not `/opt/legion-spectrum-control/venv`; it must contain `bin/spectrum-daemon`. Other options: `DESTDIR` (staging root), `--no-reload`.
+
+3. Verify; the first call activates the daemon and returns JSON:
+
+   ```bash
+   busctl call io.github.lisadavinchie.LegionSpectrum1 /io/github/lisadavinchie/LegionSpectrum1 io.github.lisadavinchie.LegionSpectrum1 GetStatus
+   busctl introspect io.github.lisadavinchie.LegionSpectrum1 /io/github/lisadavinchie/LegionSpectrum1
+   ```
+
+To remove the files again, run `sudo packaging/install.sh --uninstall`.
 
 - **Read** methods `GetModel`, `GetSensors` and `GetStatus` return JSON strings and are open to every caller.
-- **Write** methods `SetLed`, `SetStaticKeys`, `SetEffectGroups`, `ApplyPreset`, `ApplyZoneEffects`, `SetBrightness` and `SetLogo` require the polkit action `io.github.lisadavinchie.LegionSpectrum1.control`; arguments are validated before the hardware is touched.
+- **Write** methods `SetLed`, `SetStaticKeys`, `SetEffectGroups`, `ApplyPreset`, `ApplyZoneEffects`, `SetBrightness` and `SetLogo` require the polkit action `io.github.lisadavinchie.LegionSpectrum1.control` (no password for the active local session, admin password otherwise); arguments are validated before the hardware is touched.
 
-This is unfinished: the D-Bus policy, polkit action and systemd files that let it run as a service arrive in a later step, and neither the web UI nor a desktop app uses it yet.
+This is unfinished: neither the web UI nor a desktop app uses the daemon yet.
 
 ## Quickstart
 

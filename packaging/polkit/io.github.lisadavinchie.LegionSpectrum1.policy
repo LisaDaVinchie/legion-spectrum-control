@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- polkit action checked by spectrum-daemon before every lighting change.
+     Installed to /usr/share/polkit-1/actions/ by packaging/install.sh.
+     The person at the keyboard (active local session) needs no password;
+     inactive and remote sessions must authenticate as an administrator.
+     To tighten or loosen this, add a rule under /etc/polkit-1/rules.d/
+     rather than editing this file. -->
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Legion Spectrum Control</vendor>
+  <vendor_url>https://github.com/LisaDaVinchie/legion-spectrum-control</vendor_url>
+  <action id="io.github.lisadavinchie.LegionSpectrum1.control">
+    <description>Change the keyboard and chassis lighting</description>
+    <message>Authentication is required to change the keyboard lighting</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

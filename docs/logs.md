@@ -137,3 +137,18 @@
   Python 3.11, so the project now requires 3.11 and CI tests 3.11 and 3.13.
   The daemon cannot run as a system service until step 4 installs its D-Bus
   policy and polkit action. 168 tests pass.
+- Step 4: `packaging/` holds the daemon's system files and `install.sh`.
+  D-Bus policy: only root owns the name; everyone may call its interface,
+  `Introspectable` and `Peer`. Activation file: the first call starts
+  `legion-spectrum-daemon.service`. polkit action `...control`: `yes` for
+  the active local session, `auth_admin` otherwise. systemd unit:
+  `Type=dbus`, no `[Install]` (started on demand), empty
+  `CapabilityBoundingSet` (`/dev/hidraw*` is `root:root 0600` and the LED
+  files are root's, so the owner needs no capabilities), `ProtectSystem=strict`,
+  `PrivateNetwork`, `AF_UNIX` only, `@system-service` syscalls; no
+  `PrivateDevices` or `ProtectKernelTunables`, which would hide `/dev` or
+  freeze `/sys`. `install.sh` (`VENV`, `DESTDIR`, `--uninstall`,
+  `--no-reload`) copies them and points `ExecStart` at the venv. Tests check
+  the names against `dbus_service.service` and run the installer into a
+  temporary `DESTDIR`. `systemd-analyze verify` accepts the unit. Not yet
+  run as root on the laptop. 175 tests pass.
