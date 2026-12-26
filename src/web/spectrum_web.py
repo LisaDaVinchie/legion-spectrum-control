@@ -3,200 +3,144 @@
 Web UI for Lenovo Legion Gen 10 Spectrum Lighting Controller.
 Run from src/ with: sudo python3 -m web.spectrum_web
 Then open http://localhost:5555
+
+The request handler only translates HTTP to SpectrumBackend calls; which
+backend drives the hardware is chosen in main().
 """
 
-import glob
 import http.server
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
 from models.registry import UnknownModelError
-from web.hid_preview import send_effect_groups, send_static_keys
-from web.model_payload import detected_model, model_payload
+from utils.backend import RGB, LocalBackend, SpectrumBackend
 
 PORT = 5555
-SRC_DIR = Path(__file__).resolve().parent.parent
-CLI_MODULE = 'cli.spectrum_ctl'
-HTML_PATH = SRC_DIR / 'pages' / 'index.html'
+HTML_PATH = Path(__file__).resolve().parent.parent / 'pages' / 'index.html'
 
 
-SYSFS_LEDS = {
-    'ylogo': '/sys/class/leds/platform::ylogo/brightness',
-    'ioport': '/sys/class/leds/platform::ioport/brightness',
-    'kbd_backlight': '/sys/class/leds/platform::kbd_backlight/brightness',
-}
+def parse_hex_color(value: str) -> RGB:
+    """'#RRGGBB' (the '#' is optional) as an (r, g, b) tuple."""
+    h = value.lstrip('#')
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
 
-def read_sysfs(path):
-    try:
-        with open(path) as f:
-            return f.read().strip()
-    except Exception:
-        return None
 
-def write_sysfs(path, value):
-    try:
-        with open(path, 'w') as f:
-            f.write(str(value))
-        return True
-    except Exception:
-        return False
+def parse_keycode(value) -> int:
+    """A keycode sent as an int or as a hex string ('0x0042' or '0042')."""
+    return int(value, 16) if isinstance(value, str) else int(value)
 
-def find_legion_hwmon():
-    for d in glob.glob('/sys/class/hwmon/hwmon*/'):
-        name = read_sysfs(d + 'name')
-        if name == 'legion_hwmon':
-            return d
-    return None
+
+def parse_effect_groups(body: dict) -> list:
+    """{groups: [{effect, speed, colors: ['#RRGGBB'], keys: ['0xNNNN']}]} as effect groups."""
+    return [
+        (g.get('effect', 'static'), g.get('speed', 2),
+         [parse_hex_color(c) for c in g.get('colors', [])],
+         [parse_keycode(k) for k in g.get('keys', [])])
+        for g in body.get('groups', [])
+    ]
+
+
+def parse_static_keys(body: dict) -> dict:
+    """{keys: {'0x0042': '#ff0000', ...}} as {keycode: (r, g, b)}."""
+    return {parse_keycode(code): parse_hex_color(color)
+            for code, color in body.get('keys', {}).items()}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *args):
+    """Serves the page and its JSON API on top of a SpectrumBackend."""
+
+    backend: SpectrumBackend  # set by make_handler()
+
+    def log_message(self, *args):  # pylint: disable=arguments-differ
         pass  # quiet
 
-    def do_GET(self):
-        if self.path == '/' or self.path == '/index.html':
+    def _send_json(self, data, status=200):
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.end_headers()
+        self.wfile.write(json.dumps(data).encode())
+
+    def _read_json(self) -> dict:
+        length = int(self.headers.get('Content-Length', 0))
+        return json.loads(self.rfile.read(length)) if length else {}
+
+    def do_GET(self):  # pylint: disable=invalid-name
+        """Page, sensor readings and model layout."""
+        if self.path in ('/', '/index.html'):
             self.send_response(200)
             self.send_header('Content-Type', 'text/html')
             self.end_headers()
             self.wfile.write(HTML_PATH.read_bytes())
         elif self.path == '/sys':
-            data = {}
-            for name, path in SYSFS_LEDS.items():
-                v = read_sysfs(path)
-                data[name] = int(v) if v and v.isdigit() else 0
-            data['profile'] = read_sysfs('/sys/firmware/acpi/platform_profile') or ''
-            hwmon = find_legion_hwmon()
-            if hwmon:
-                for i, key in [(1, 'fan1'), (2, 'fan2'), (3, 'fan3')]:
-                    v = read_sysfs(hwmon + f'fan{i}_input')
-                    data[key] = int(v) if v and v.isdigit() else None
-                for i, key in [(1, 'cpu_temp'), (2, 'gpu_temp')]:
-                    v = read_sysfs(hwmon + f'temp{i}_input')
-                    data[key] = round(int(v) / 1000, 1) if v and v.isdigit() else None
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.end_headers()
-            self.wfile.write(json.dumps(data).encode())
+            self._send_json(self.backend.sensors())
         elif self.path == '/model':
             try:
-                status, data = 200, model_payload(detected_model())
+                self._send_json(self.backend.model())
             except UnknownModelError as e:
-                status, data = 503, {'error': str(e)}
-            self.send_response(status)
-            self.send_header('Content-Type', 'application/json')
-            self.end_headers()
-            self.wfile.write(json.dumps(data).encode())
+                self._send_json({'error': str(e)}, 503)
         elif self.path == '/favicon.ico':
             self.send_response(204)
             self.end_headers()
         else:
             self.send_error(404)
 
-    def do_POST(self):
-        if self.path == '/sys':
-            length = int(self.headers.get('Content-Length', 0))
-            body = json.loads(self.rfile.read(length)) if length else {}
-            led = body.get('led', '')
-            value = body.get('value', 0)
-            ok = False
-            if led in SYSFS_LEDS:
-                ok = write_sysfs(SYSFS_LEDS[led], int(value))
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.end_headers()
-            self.wfile.write(json.dumps({'ok': ok}).encode())
-            return
-        if self.path == '/effect-keys':
-            # Per-key-group effects: {groups: [{effect, speed, colors:["#RRGGBB"], keys:["0xNNNN"]}]}
-            length = int(self.headers.get('Content-Length', 0))
-            body = json.loads(self.rfile.read(length)) if length else {}
-            try:
-                groups = []
-                for g in body.get('groups', []):
-                    ename = g.get('effect', 'static')
-                    speed = g.get('speed', 2)
-                    colors = []
-                    for c in g.get('colors', []):
-                        h = c.lstrip('#')
-                        colors.append((int(h[0:2],16), int(h[2:4],16), int(h[4:6],16)))
-                    codes = []
-                    for k in g.get('keys', []):
-                        codes.append(int(k, 16) if isinstance(k, str) else int(k))
-                    groups.append((ename, speed, colors, codes))
-                ok = send_effect_groups(groups)
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json')
-                self.end_headers()
-                self.wfile.write(json.dumps({'ok': ok}).encode())
-            except Exception as e:
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json')
-                self.end_headers()
-                self.wfile.write(json.dumps({'ok': False, 'err': str(e)}).encode())
-            return
-        if self.path == '/preview':
-            # Fast HID preview — no subprocess, direct ioctl
-            # Body: {"keys": {"0x0042": "#ff0000", ...}}
-            length = int(self.headers.get('Content-Length', 0))
-            body = json.loads(self.rfile.read(length)) if length else {}
-            keys = body.get('keys', {})
-            try:
-                key_map = {}
-                for code_str, hex_color in keys.items():
-                    code = int(code_str, 16) if code_str.startswith('0x') else int(code_str)
-                    h = hex_color.lstrip('#')
-                    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
-                    key_map[code] = (r, g, b)
-                ok = send_static_keys(key_map)
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json')
-                self.end_headers()
-                self.wfile.write(json.dumps({'ok': ok}).encode())
-            except Exception as e:
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json')
-                self.end_headers()
-                self.wfile.write(json.dumps({'ok': False, 'err': str(e)}).encode())
-            return
-        if self.path == '/api':
-            length = int(self.headers.get('Content-Length', 0))
-            body = json.loads(self.rfile.read(length)) if length else {}
-            cmd = body.get('cmd', '')
-
-            try:
-                result = subprocess.run(
-                    [sys.executable, '-m', CLI_MODULE] + cmd.split(),
-                    capture_output=True, text=True, timeout=10,
-                    cwd=SRC_DIR, check=False,
-                )
-                output = (result.stdout + result.stderr).strip()
-                # Strip the "Using device:" line
-                lines = [l for l in output.split('\n') if not l.startswith('Using device:')]
-                output = '\n'.join(lines)
-                ok = result.returncode == 0
-
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json')
-                self.end_headers()
-                self.wfile.write(json.dumps({'ok': ok, 'output': output}).encode())
-            except Exception as e:
-                self.send_response(500)
-                self.send_header('Content-Type', 'application/json')
-                self.end_headers()
-                self.wfile.write(json.dumps({'ok': False, 'output': str(e)}).encode())
-        else:
+    def do_POST(self):  # pylint: disable=invalid-name
+        """LED writes, key previews, effect groups and CLI commands."""
+        routes = {
+            '/sys': self._post_sys,
+            '/effect-keys': self._post_effect_keys,
+            '/preview': self._post_preview,
+            '/api': self._post_api,
+        }
+        route = routes.get(self.path)
+        if route is None:
             self.send_error(404)
+            return
+        route(self._read_json())
+
+    def _post_sys(self, body):
+        led, value = body.get('led', ''), int(body.get('value', 0))
+        self._send_json({'ok': self.backend.set_led(led, value)})
+
+    def _post_effect_keys(self, body):
+        # A bad payload or a device error is reported in the JSON, not as a
+        # crashed request, so the page can show it.
+        try:
+            ok = self.backend.send_effect_groups(parse_effect_groups(body))
+            self._send_json({'ok': ok})
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            self._send_json({'ok': False, 'err': str(e)})
+
+    def _post_preview(self, body):
+        try:
+            ok = self.backend.send_static_keys(parse_static_keys(body))
+            self._send_json({'ok': ok})
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            self._send_json({'ok': False, 'err': str(e)})
+
+    def _post_api(self, body):
+        try:
+            ok, output = self.backend.run_command(body.get('cmd', '').split())
+            self._send_json({'ok': ok, 'output': output})
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            self._send_json({'ok': False, 'output': str(e)}, 500)
+
+
+def make_handler(backend: SpectrumBackend) -> type[Handler]:
+    """A Handler class bound to backend (HTTPServer instantiates it per request)."""
+    return type('BoundHandler', (Handler,), {'backend': backend})
 
 
 def main():
+    """Serve the web UI on PORT, driving the hardware in-process."""
     if os.geteuid() != 0:
-        print("This needs root for hidraw access. Run from src/ with: sudo python3 -m web.spectrum_web")
+        print("This needs root for hidraw access. "
+              "Run from src/ with: sudo python3 -m web.spectrum_web")
         sys.exit(1)
 
-    server = http.server.HTTPServer(('0.0.0.0', PORT), Handler)
+    server = http.server.HTTPServer(('0.0.0.0', PORT), make_handler(LocalBackend()))
     print(f"Legion Spectrum Control running at http://localhost:{PORT}")
     try:
         server.serve_forever()

@@ -4,7 +4,7 @@ import struct
 
 import pytest
 
-from web import hid_preview
+from utils.backend import hid_preview
 
 
 def _legacy_effect(effect_no, effect_type, speed, colors, codes):

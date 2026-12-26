@@ -3,7 +3,7 @@
 from models.base import ALL_KEY, ZONE_KEYBOARD
 from models.legion_5_15irx10 import MODEL
 from models.registry import get_model
-from web.model_payload import model_payload
+from utils.backend.model_payload import model_payload
 
 # Confirmed on hardware: 0x0015 lights a zone, 0x0019 does not.
 CONFIRMED_CODES = list(range(0x0001, 0x0019))

@@ -85,3 +85,19 @@
   key's centre, the rule the web UI tints with) instead of hand-written:
   `arrows` = zones 17-18 (0x0012-0x0013), `numpad` = zones 20-23
   (0x0015-0x0018). The old `numpad` group included the dead 0x0019.
+
+## 2026-12-26
+
+- Desktop app, step 1 of the D-Bus daemon plan (branch `dbus_daemon`):
+  the web handler no longer touches hardware itself. New package
+  `utils/backend/`: `SpectrumBackend` (abstract: `model`, `sensors`,
+  `set_led`, `send_static_keys`, `send_effect_groups`, `run_command`) and
+  `LocalBackend`, the in-process implementation (needs root). Sysfs LED and
+  legion_hwmon reading moved to `utils/backend/sysfs.py`; `hid_preview.py`
+  and `model_payload.py` moved from `web/` to `utils/backend/`, since the
+  future daemon needs them too. `web.spectrum_web.make_handler(backend)`
+  binds the handler to a backend; HTTP parsing is in small `parse_*`
+  functions. No behaviour change, except that `/preview` now reads string
+  keycodes as hex with or without `0x`, like `/effect-keys` already did (the
+  page always sends `0x`). New tests drive the routes over a real socket
+  with a fake backend; 85 tests pass.

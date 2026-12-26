@@ -1,4 +1,4 @@
-"""Direct HID writes for the web UI's live preview (no subprocess spawn).
+"""Direct HID writes for live previews and key groups (no subprocess spawn).
 
 Built on the same protocol helpers as the CLI, so the web server and the
 CLI encode effects identically. The device is opened and closed on every

@@ -8,7 +8,7 @@ from models.base import ZONE_KEYBOARD, Key, KeyboardModel
 from models.legion_pro7_16iax10h import MODEL as PRO7
 from models.registry import ENV_OVERRIDE_VAR, UnknownModelError
 from utils.hid_helpers import SpectrumDevice
-from web import model_payload as mp
+from utils.backend import model_payload as mp
 
 
 def test_payload_lists_zones_without_the_all_pseudo_zone():
