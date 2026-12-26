@@ -8,18 +8,23 @@ version = "0.1.0"
 description = "CLI and web UI for per-key lighting on Lenovo Legion Gen 10 Spectrum keyboards"
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
+# The privileged D-Bus service (spectrum-daemon); the CLI and web UI need nothing.
+daemon = [
+    "dbus-fast>=5.2.0,<6",  # ranges: installed 5.2.0; no dependents cap it
+]
 dev = [
-    "pytest>=8.0",
-    "pylint>=4.0",
+    "pytest>=9.2.0,<10",  # ranges: installed 9.2.0; no dependents cap it
+    "pylint>=4.0.8,<5",  # ranges: installed 4.0.8; no dependents cap it
 ]
 
 [project.scripts]
 spectrum-ctl = "cli.spectrum_ctl:main"
 spectrum-web = "web.spectrum_web:main"
+spectrum-daemon = "dbus_service.spectrum_daemon:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

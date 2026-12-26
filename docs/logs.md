@@ -116,3 +116,24 @@
   interleave. Without root on the Legion 5: `model` and `sensors` work,
   `status` fails cleanly with `PermissionError` on `/dev/hidraw1`. 130 tests
   pass.
+- Step 3: new package `dbus_service/`, the privileged D-Bus service
+  (`spectrum-daemon`, extra `daemon` = dbus-fast). Bus name and interface
+  `io.github.lisadavinchie.LegionSpectrum1`, object
+  `/io/github/lisadavinchie/LegionSpectrum1`. Methods: `GetModel`,
+  `GetSensors`, `GetStatus` (JSON strings, open to everyone); `SetLed`,
+  `SetStaticKeys`, `SetEffectGroups`, `ApplyPreset`, `ApplyZoneEffects`,
+  `SetBrightness`, `SetLogo` (polkit action
+  `io.github.lisadavinchie.LegionSpectrum1.control`). Every argument is
+  checked before the backend (known LEDs, effects, presets; speed, direction,
+  brightness ranges; at most 512 keys, 32 groups, 8 zone specs). dbus-fast's
+  `ServiceInterface` does not tell a method who called it, and polkit needs
+  the caller's bus name, so the daemon dispatches its calls through
+  `MessageBus.add_message_handler` (public API) with a table that also
+  generates the introspection XML. Backend calls run in a worker thread;
+  errors map to `InvalidArgs`, `AccessDenied`, `...Error.DeviceNotFound`,
+  `...Error.UnknownModel`, `Failed` (never a traceback). An integration test
+  starts a private `dbus-daemon` and drives the service through a real
+  dbus-fast proxy (skips without `dbus-daemon`). dbus-fast 5 needs
+  Python 3.11, so the project now requires 3.11 and CI tests 3.11 and 3.13.
+  The daemon cannot run as a system service until step 4 installs its D-Bus
+  policy and polkit action. 168 tests pass.

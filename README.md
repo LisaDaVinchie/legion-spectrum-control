@@ -17,6 +17,7 @@
   - [3. Check the device](#3-check-the-device)
   - [4. Install the web UI as a service (optional)](#4-install-the-web-ui-as-a-service-optional)
   - [5. Optional: hardware monitor](#5-optional-hardware-monitor)
+  - [6. Optional: D-Bus daemon (work in progress)](#6-optional-d-bus-daemon-work-in-progress)
 - [Quickstart](#quickstart)
 - [Usage](#usage)
   - [Quick demo](#quick-demo)
@@ -58,7 +59,7 @@ Features (availability depends on the model):
 - **Key groups** — named groups per model: WASD, arrows, numpad, F-keys (Pro 7); arrows, numpad (Legion 5)
 - **Named colors + hex + RGB** — `red`, `#FF8800`, `255,128,0`
 - **Web UI** with hardware monitoring (fan speeds, temps, platform profile)
-- **No dependencies** — stdlib only (Python 3.10+, `fcntl`, `struct`, `http.server`)
+- **No dependencies** for the CLI and web UI — stdlib only (Python 3.11+, `fcntl`, `struct`, `http.server`); the optional D-Bus daemon needs the `daemon` extra
 
 ![Legion Spectrum Control Web UI](screenshot.png)
 
@@ -78,13 +79,14 @@ legion-spectrum-control/
 ├── src/                         # the code; run as `python -m <package>.<script>` from here
 │   ├── cli/                     # `spectrum_ctl.py`, the `spectrum-ctl` command line
 │   ├── web/                     # `spectrum_web.py`, the HTTP server over a `SpectrumBackend`
+│   ├── dbus_service/            # `spectrum_daemon.py`, the privileged D-Bus service
 │   ├── effects/                 # effect packets, zone commands and the quick presets
 │   ├── models/                  # keyboard layouts per laptop model and the PID registry
 │   ├── pages/                   # `index.html`, the web UI page the server sends
 │   └── utils/                   # HID access, protocol operations, constants, CLI helpers
 │       └── backend/             # hardware access behind the `SpectrumBackend` interface
 ├── tests/                       # pytest suite, no hardware needed
-├── .github/                     # CI workflow: pylint errors-only and pytest on Python 3.10 and 3.13
+├── .github/                     # CI workflow: pylint errors-only and pytest on Python 3.11 and 3.13
 ├── docs/                        # dated log of code changes
 ├── spectrum-web.service         # systemd unit that runs the web UI
 ├── screenshot.png               # screenshot of the web UI
@@ -101,6 +103,7 @@ Virtual environments (`venv/`), build output and local tooling (`.claude/`, `.vs
 | `src/` | The code, one package per concern: the two entry points (`cli`, `web`), the lighting effects, the keyboard models and the shared HID helpers (see [Repository layout](#repository-layout)) |
 | `src/cli/` | `spectrum_ctl.py` parses the commands (`status`, `preset`, `multi`, `keys`, `keymap`, ...) and calls the effects and the protocol operations (see [Quickstart](#quickstart)) |
 | `src/web/` | `spectrum_web.py` serves the web UI on port 5555 and translates its JSON API into calls on a `SpectrumBackend`; `commands.py` maps the page's `spectrum-ctl` style commands to typed backend calls (see [Quickstart](#quickstart)) |
+| `src/dbus_service/` | `spectrum_daemon.py` owns `io.github.lisadavinchie.LegionSpectrum1` on the system bus; `service.py` holds the method table, argument checks and polkit gate, `authorizer.py` asks polkit, and `bus.py` dispatches the calls and serves the introspection XML |
 | `src/utils/backend/` | `base.py` defines `SpectrumBackend`; `local.py` implements it in-process (needs root) on top of `sysfs.py` (platform LEDs, fans, temperatures), `hid_preview.py` (static keys and effect groups) and `model_payload.py` (the model layout as JSON) |
 | `src/effects/` | `builder.py` builds and sends effect packets, `commands.py` holds the effect names and the `preset` / `multi` / `keys` commands, and `presets.py` the quick presets (`white`, `rgb`, `stealth`, lights on and off) |
 | `src/models/` | `base.py` defines `Key` and `KeyboardModel`, one module per supported laptop describes its keys and zones, and `registry.py` picks the model for the detected USB product id |
@@ -125,6 +128,7 @@ flowchart TB
         direction LR
         cli["⌨️ cli"]
         web["🌐 web"]
+        dbus_service["🛡️ dbus_service"]
     end
     subgraph core["⚙️ Core"]
         direction LR
@@ -140,6 +144,9 @@ flowchart TB
     cli --> effects
     cli --> models
     cli --> utils
+    dbus_service --> effects
+    dbus_service --> models
+    dbus_service --> utils
     effects --> models
     effects --> utils
     utils --> effects
@@ -149,7 +156,7 @@ flowchart TB
     web --> utils
 
     classDef entry fill:#bfdbfe,stroke:#1d4ed8,stroke-width:2px,color:#1f2937
-    class cli,web entry
+    class cli,web,dbus_service entry
     classDef core fill:#fde68a,stroke:#b45309,stroke-width:2px,color:#1f2937
     class effects core
     classDef base fill:#bbf7d0,stroke:#15803d,stroke-width:2px,color:#1f2937
@@ -157,14 +164,14 @@ flowchart TB
     style entry fill:#eff6ff,stroke:#1d4ed8,stroke-dasharray:4 2
     style core fill:#fffbeb,stroke:#b45309,stroke-dasharray:4 2
     style base fill:#f0fdf4,stroke:#15803d,stroke-dasharray:4 2
-    linkStyle 0,1,2,3,4,6,7,8,9 stroke:#6b7280,stroke-width:1.5px
-    linkStyle 5 stroke:#dc2626,stroke-width:2px
+    linkStyle 0,1,2,3,4,5,6,7,9,10,11,12 stroke:#6b7280,stroke-width:1.5px
+    linkStyle 8 stroke:#dc2626,stroke-width:2px
 ```
 <!-- END package-graph -->
 
 ## Installation
 
-Requires **Python 3.10+**; CI runs on 3.10 and 3.13. Linux with USB HID access (root or udev rules) is required.
+Requires **Python 3.11+**; CI runs on 3.11 and 3.13. Linux with USB HID access (root or udev rules) is required.
 
 ### 1. Clone and create a virtual environment
 
@@ -210,6 +217,19 @@ sudo systemctl daemon-reload && sudo systemctl enable --now spectrum-web.service
 ### 5. Optional: hardware monitor
 
 The `legion-laptop` kernel module from [LenovoLegionLinux](https://github.com/johnfanv2/LenovoLegionLinux) feeds the fan, temperature and profile panel of the web UI; the lighting works without it. See [Linux driver setup](#linux-driver-setup-gen-10) for the Gen 10 configuration.
+
+### 6. Optional: D-Bus daemon (work in progress)
+
+The `daemon` extra installs `dbus-fast` for the `spectrum-daemon` command, a privileged service on the system bus (name and interface `io.github.lisadavinchie.LegionSpectrum1`, object `/io/github/lisadavinchie/LegionSpectrum1`).
+
+```bash
+venv/bin/pip install -e '.[daemon]'
+```
+
+- **Read** methods `GetModel`, `GetSensors` and `GetStatus` return JSON strings and are open to every caller.
+- **Write** methods `SetLed`, `SetStaticKeys`, `SetEffectGroups`, `ApplyPreset`, `ApplyZoneEffects`, `SetBrightness` and `SetLogo` require the polkit action `io.github.lisadavinchie.LegionSpectrum1.control`; arguments are validated before the hardware is touched.
+
+This is unfinished: the D-Bus policy, polkit action and systemd files that let it run as a service arrive in a later step, and neither the web UI nor a desktop app uses it yet.
 
 ## Quickstart
 
@@ -383,7 +403,7 @@ venv/bin/python -m pytest
 venv/bin/python -m pylint --errors-only src
 ```
 
-CI (`.github/workflows/ci.yml`) runs both on Python 3.10 and 3.13. The pylint badge is edited by hand when the score moves.
+CI (`.github/workflows/ci.yml`) runs both on Python 3.11 and 3.13. The pylint badge is edited by hand when the score moves.
 
 ## Keeping this README current
 

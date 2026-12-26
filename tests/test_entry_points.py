@@ -1,11 +1,12 @@
-"""Smoke tests: both scripts import as modules and expose main()."""
+"""Smoke tests: every script imports as a module and exposes main()."""
 
 import importlib
 
 import pytest
 
 
-@pytest.mark.parametrize("module_name", ["cli.spectrum_ctl", "web.spectrum_web"])
+@pytest.mark.parametrize("module_name", ["cli.spectrum_ctl", "web.spectrum_web",
+                                         "dbus_service.spectrum_daemon"])
 def test_script_module_exposes_main(module_name):
     module = importlib.import_module(module_name)
     assert callable(module.main)
