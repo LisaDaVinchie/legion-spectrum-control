@@ -1,7 +1,6 @@
 """Tests for the web server's HTTP routes, served over a fake backend."""
 
 import json
-import sys
 import threading
 import urllib.error
 import urllib.request
@@ -61,7 +60,7 @@ def test_get_sys_returns_the_sensors(server):
 
 def test_get_model_and_unknown_model(server):
     url, backend = server
-    assert _request(url + "/model") == (200, {"pid": 0xC197})
+    assert _request(url + "/model") == (200, {"pid": "C197"})
     backend.model_error = UnknownModelError("no device")
     assert _request(url + "/model") == (503, {"error": str(backend.model_error)})
 
@@ -154,25 +153,6 @@ def test_post_api_unexpected_error_is_500(server):
 def test_defaults_listen_on_loopback_and_pick_the_backend_automatically():
     args = spectrum_web.parse_args([])
     assert (args.host, args.port, args.backend) == ("127.0.0.1", spectrum_web.PORT, "auto")
-
-
-@pytest.mark.parametrize("choice, euid, kind", [
-    ("auto", 0, "local"), ("auto", 1000, "dbus"), ("local", 1000, "local"), ("dbus", 0, "dbus"),
-])
-def test_resolve_backend_kind(choice, euid, kind):
-    assert spectrum_web.resolve_backend_kind(choice, euid) == kind
-
-
-def test_local_backend_without_root_exits_with_a_hint(monkeypatch):
-    monkeypatch.setattr(spectrum_web.os, "geteuid", lambda: 1000)
-    with pytest.raises(SystemExit, match="--backend dbus"):
-        spectrum_web.create_backend("local")
-
-
-def test_dbus_backend_without_the_extra_exits_with_a_hint(monkeypatch):
-    monkeypatch.setitem(sys.modules, "dbus_service.client", None)  # import fails
-    with pytest.raises(SystemExit, match=r"\.\[daemon\]"):
-        spectrum_web.create_backend("dbus")
 
 
 def test_make_server_on_port_zero_picks_a_free_port(backend):

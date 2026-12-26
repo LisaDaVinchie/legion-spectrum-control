@@ -43,7 +43,7 @@ def test_keymap_command_runs_without_device(monkeypatch, capsys):
     monkeypatch.setattr(spectrum_ctl, "detect_spectrum_device", lambda: None)
     monkeypatch.setenv("LEGION_MODEL_PID", "C197")
     monkeypatch.setattr("sys.argv", ["spectrum-ctl", "keymap"])
-    spectrum_ctl.main()
+    assert spectrum_ctl.main() == 0
     assert "KEY GROUPS:" in capsys.readouterr().out
 
 
@@ -53,6 +53,5 @@ def test_cli_exits_when_no_device_and_no_override(monkeypatch, capsys):
     monkeypatch.setattr(spectrum_ctl, "detect_spectrum_device", lambda: None)
     monkeypatch.delenv("LEGION_MODEL_PID", raising=False)
     monkeypatch.setattr("sys.argv", ["spectrum-ctl", "keymap"])
-    with pytest.raises(SystemExit):
-        spectrum_ctl.main()
+    assert spectrum_ctl.main() == 1
     assert "LEGION_MODEL_PID" in capsys.readouterr().out

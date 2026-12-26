@@ -48,7 +48,7 @@ def test_client_is_a_spectrum_backend():
 
 
 def test_read_methods_round_trip(client):
-    assert client.model() == {"pid": 0xC197}
+    assert client.model() == {"pid": "C197"}
     assert client.sensors() == {"ylogo": 1, "profile": "quiet"}
     assert client.device_status() == {"brightness": 5, "profile": 2, "logo": True}
 

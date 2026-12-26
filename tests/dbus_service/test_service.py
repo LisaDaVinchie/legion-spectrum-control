@@ -43,7 +43,7 @@ def fixture_service(backend):
 
 
 @pytest.mark.parametrize("member, expected", [
-    ("GetModel", {"pid": 0xC197}),
+    ("GetModel", {"pid": "C197"}),
     ("GetSensors", {"ylogo": 1, "profile": "quiet"}),
     ("GetStatus", {"brightness": 5, "profile": 2, "logo": True}),
 ])

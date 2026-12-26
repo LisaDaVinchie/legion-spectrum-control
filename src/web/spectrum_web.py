@@ -13,17 +13,15 @@ import argparse
 import http.server
 import json
 import os
-import sys
 from pathlib import Path
 
 from models.registry import UnknownModelError
-from utils.backend import RGB, DeviceNotFoundError, LocalBackend, SpectrumBackend
-from web.commands import run_command
+from utils.backend import RGB, DeviceNotFoundError, SpectrumBackend
+from utils.commands import BACKENDS, create_backend, resolve_backend_kind, run_command
 
 PORT = 5555
 DEFAULT_HOST = '127.0.0.1'
 LOOPBACK_HOSTS = ('127.0.0.1', 'localhost', '::1')
-BACKENDS = ('auto', 'local', 'dbus')
 HTML_PATH = Path(__file__).resolve().parent.parent / 'pages' / 'index.html'
 
 
@@ -163,32 +161,6 @@ def parse_args(argv=None) -> argparse.Namespace:
                              "asks spectrum-daemon; 'auto' (default) picks local as root, "
                              "dbus otherwise")
     return parser.parse_args(argv)
-
-
-def resolve_backend_kind(choice: str, euid: int) -> str:
-    """'local' or 'dbus' for a --backend choice and the effective user id."""
-    if choice == 'auto':
-        return 'local' if euid == 0 else 'dbus'
-    return choice
-
-
-def create_backend(kind: str) -> SpectrumBackend:
-    """The backend of that kind; exits with a hint when it cannot work."""
-    if kind == 'local':
-        if os.geteuid() != 0:
-            sys.exit("The local backend needs root for hidraw access: run with sudo, "
-                     "or use --backend dbus with spectrum-daemon installed.")
-        return LocalBackend()
-    try:
-        # dbus-fast is the optional 'daemon' extra: imported only when used.
-        from dbus_service.client import DBusBackend  # pylint: disable=import-outside-toplevel
-    except ImportError as e:
-        sys.exit(f"The dbus backend needs the 'daemon' extra "
-                 f"(pip install '.[daemon]'): {e}")
-    try:
-        return DBusBackend()
-    except OSError as e:
-        sys.exit(f"Cannot reach the system bus: {e}")
 
 
 def make_server(host: str, port: int, backend: SpectrumBackend) -> http.server.HTTPServer:

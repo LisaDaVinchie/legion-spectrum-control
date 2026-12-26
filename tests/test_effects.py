@@ -5,7 +5,7 @@ import struct
 import pytest
 
 from effects.builder import build_effect
-from effects.commands import parse_color, parse_zone_spec
+from effects.commands import parse_color, parse_preset_args, parse_zone_spec
 
 
 @pytest.mark.parametrize("text, expected", [
@@ -51,3 +51,32 @@ def test_parse_zone_spec_defaults_and_full_form():
 def test_parse_zone_spec_rejects_bad_specs(spec, message):
     with pytest.raises(ValueError, match=message):
         parse_zone_spec(spec)
+
+
+ZONES = ("keyboard", "perimeter", "logo", "all")
+
+
+def test_parse_preset_args_reads_zones_colors_and_options():
+    assert parse_preset_args(["rainbow-wave", "keyboard", "perimeter", "--speed", "1",
+                              "--dir", "UP", "--ccw"], ZONES) == (
+        "rainbow-wave", ["keyboard", "perimeter"], [], 1, 1, 2)
+    assert parse_preset_args(["static", "#ff8800"], ZONES) == (
+        "static", ["all"], [(255, 136, 0)], 2, 0, 0)
+
+
+@pytest.mark.parametrize("args, message", [
+    ([], "Usage: preset"),
+    (["sparkle"], "Unknown effect"),
+    (["static", "--speed"], "--speed needs a value"),
+    (["static", "--dir", "sideways"], "Unknown direction"),
+    (["static", "plaid"], "Unknown argument: plaid"),
+])
+def test_parse_preset_args_rejects_bad_input(args, message):
+    with pytest.raises(ValueError, match=message):
+        parse_preset_args(args, ZONES)
+
+
+def test_parse_preset_args_reads_color_lists_and_rgb_triples():
+    assert parse_preset_args(["color-pulse", "keyboard", "red,blue"], ZONES)[2] == [
+        (255, 0, 0), (0, 0, 255)]
+    assert parse_preset_args(["static", "255,0,0"], ZONES)[2] == [(255, 0, 0)]

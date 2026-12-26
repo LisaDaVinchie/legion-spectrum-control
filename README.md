@@ -88,6 +88,7 @@ legion-spectrum-control/
 │   ├── models/                  # keyboard layouts per laptop model and the PID registry
 │   ├── pages/                   # `index.html`, the web UI page the server sends
 │   └── utils/                   # HID access, protocol operations, constants, CLI helpers
+│       ├── commands/            # the `spectrum-ctl` command language and the backend choice
 │       └── backend/             # hardware access behind the `SpectrumBackend` interface
 ├── tests/                       # pytest suite, no hardware needed
 ├── .github/                     # CI workflow: pylint errors-only and pytest on Python 3.11 and 3.13
@@ -106,10 +107,11 @@ Virtual environments (`venv/`), build output and local tooling (`.claude/`, `.vs
 | --- | --- |
 | `pyproject.toml` | Setuptools metadata with a `src/` layout and no runtime dependencies; the `dev` extra brings pytest and pylint, and the console scripts `spectrum-ctl` and `spectrum-web` point at the two entry points (see [Installation](#installation)) |
 | `src/` | The code, one package per concern: the two entry points (`cli`, `web`), the lighting effects, the keyboard models and the shared HID helpers (see [Repository layout](#repository-layout)) |
-| `src/cli/` | `spectrum_ctl.py` parses the commands (`status`, `preset`, `multi`, `keys`, `keymap`, ...) and calls the effects and the protocol operations (see [Quickstart](#quickstart)) |
-| `src/web/` | `spectrum_web.py` serves the web UI on port 5555 and translates its JSON API into calls on a `SpectrumBackend`; `commands.py` maps the page's `spectrum-ctl` style commands to typed backend calls (see [Quickstart](#quickstart)) |
+| `src/cli/` | `spectrum_ctl.py` runs the lighting commands (`status`, `preset`, `multi`, `keys`, the quick presets, ...) on a backend through `utils.commands`, so they need no sudo with the daemon installed; `profile`, `default` and `info` drive the device directly as root (see [Quickstart](#quickstart)) |
+| `src/web/` | `spectrum_web.py` serves the web UI on port 5555 and translates its JSON API into calls on a `SpectrumBackend`, running the page's commands through `utils.commands` (see [Quickstart](#quickstart)) |
 | `src/desktop/` | `spectrum_app.py` starts the web server on 127.0.0.1 on a free port and shows it in a pywebview window (GTK WebKit); without root it reaches the hardware through `spectrum-daemon` |
 | `src/dbus_service/` | `spectrum_daemon.py` owns `io.github.lisadavinchie.LegionSpectrum1` on the system bus; `service.py` holds the method table, argument checks and polkit gate, `authorizer.py` asks polkit, `bus.py` dispatches the calls and serves the introspection XML, and `client.py` holds `DBusBackend`, the unprivileged client the web UI uses without root |
+| `src/utils/commands/` | `dispatch.py` maps each command (`status`, `brightness`, `logo`, `multi`, `preset`, `keys`, the quick presets) to typed `SpectrumBackend` calls for the CLI and the web UI; `selection.py` picks the backend (in-process as root, `spectrum-daemon` otherwise) for the CLI, the web UI and the desktop app |
 | `src/utils/backend/` | `base.py` defines `SpectrumBackend`; `local.py` implements it in-process (needs root) on top of `sysfs.py` (platform LEDs, fans, temperatures), `hid_preview.py` (static keys and effect groups) and `model_payload.py` (the model layout as JSON) |
 | `src/effects/` | `builder.py` builds and sends effect packets, `commands.py` holds the effect names and the `preset` / `multi` / `keys` commands, and `presets.py` the quick presets (`white`, `rgb`, `stealth`, lights on and off) |
 | `src/models/` | `base.py` defines `Key` and `KeyboardModel`, one module per supported laptop describes its keys and zones, and `registry.py` picks the model for the detected USB product id |
@@ -149,7 +151,6 @@ flowchart TB
         pages["📄 pages"]
     end
 
-    cli --> effects
     cli --> models
     cli --> utils
     dbus_service --> effects
@@ -159,10 +160,9 @@ flowchart TB
     desktop --> web
     effects --> models
     effects --> utils
+    utils -.-> dbus_service
     utils --> effects
     utils --> models
-    web -.-> dbus_service
-    web --> effects
     web --> models
     web --> utils
 
@@ -175,8 +175,8 @@ flowchart TB
     style entry fill:#eff6ff,stroke:#1d4ed8,stroke-dasharray:4 2
     style core fill:#fffbeb,stroke:#b45309,stroke-dasharray:4 2
     style base fill:#f0fdf4,stroke:#15803d,stroke-dasharray:4 2
-    linkStyle 0,1,2,3,4,5,6,7,8,9,11,12,13,14,15 stroke:#6b7280,stroke-width:1.5px
-    linkStyle 10 stroke:#dc2626,stroke-width:2px
+    linkStyle 0,1,2,3,4,5,6,7,8,11,12,13 stroke:#6b7280,stroke-width:1.5px
+    linkStyle 9,10 stroke:#dc2626,stroke-width:2px
 ```
 <!-- END package-graph -->
 
@@ -260,7 +260,7 @@ To remove the files again, run `sudo packaging/install.sh --uninstall`.
 - **Read** methods `GetModel`, `GetSensors` and `GetStatus` return JSON strings and are open to every caller.
 - **Write** methods `SetLed`, `SetStaticKeys`, `SetEffectGroups`, `ApplyPreset`, `ApplyZoneEffects`, `SetBrightness` and `SetLogo` require the polkit action `io.github.lisadavinchie.LegionSpectrum1.control` (no password for the active local session, admin password otherwise); arguments are validated before the hardware is touched.
 
-This is unfinished: the web UI uses the daemon when run without root (see [Web UI](#web-ui)); the desktop app is step 7.
+This is unfinished: the web UI and the lighting commands of `spectrum-ctl` use the daemon when run without root (see [Web UI](#web-ui) and [CLI reference](#cli-reference)); the desktop app is step 7.
 
 ### 7. Optional: desktop app
 
@@ -297,7 +297,7 @@ sudo python3 -m cli.spectrum_ctl status
 sudo python3 -m web.spectrum_web
 ```
 
-With the daemon installed (Installation step 6) the web UI needs no sudo: run `python3 -m web.spectrum_web` from `src/`.
+With the daemon installed (Installation step 6) the lighting commands and the web UI need no sudo: run `python3 -m cli.spectrum_ctl status` or `python3 -m web.spectrum_web` from `src/`.
 
 `keymap` prints the model name and its keys. It does not need the device, but without one it needs `LEGION_MODEL_PID` (`C197` or `C195`) and exits with an error naming the variable otherwise. The model registry documents it:
 
@@ -323,6 +323,8 @@ sudo spectrum-ctl rgb
 # Stealth mode
 sudo spectrum-ctl stealth
 ```
+
+With the daemon installed (Installation step 6), drop `sudo` from these commands.
 
 ### Web UI
 
@@ -367,6 +369,10 @@ It needs no sudo when `spectrum-daemon` is installed (step 6); without it the pa
 
 ### CLI reference
 
+Usage: `spectrum-ctl [--backend auto|local|dbus] <command>`. The lighting commands (`status`, `on`, `off`, `white`, `rgb`, `stealth`, `brightness`, `logo`, `preset`, `multi`, `keys`) run on a backend, as in `spectrum-web` and `spectrum-desktop`: `local` drives the hardware in-process and needs root, `dbus` asks `spectrum-daemon` and needs no root, and `auto` (the default) picks `local` as root and `dbus` otherwise. With the daemon installed ([Installation](#6-optional-d-bus-daemon-work-in-progress) step 6) run them without sudo, for example `spectrum-ctl white`; without the daemon and without root they print `ERROR: spectrum-daemon is not available ... install it with packaging/install.sh`.
+
+`profile N`, `default N` and `info` always drive the device directly and need root (`sudo spectrum-ctl profile 2`); without root they say so. `keymap` needs neither the device nor root. Errors print `ERROR: <reason>` and exit with status 1.
+
 ```
 BASIC CONTROLS:
   status                          Show model, brightness, profile, logo (if any)
@@ -382,6 +388,7 @@ QUICK PRESETS:
 
 PRESETS (apply to zones):
   preset EFFECT [ZONES] [COLORS] [--speed 1-3] [--dir up|down|left|right]
+  preset color-pulse keyboard red,blue      (COLORS may be a comma list)
 
   Effects: static, rainbow-wave, screw-rainbow, color-change, color-pulse,
            color-wave, smooth, rain, ripple, type

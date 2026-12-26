@@ -22,7 +22,7 @@ class FakeBackend(SpectrumBackend):  # pylint: disable=too-many-public-methods
     def model(self):
         if self.model_error:
             raise self.model_error
-        return {"pid": 0xC197}
+        return {"pid": "C197"}
 
     def sensors(self):
         return {"ylogo": 1, "profile": "quiet"}

@@ -189,3 +189,26 @@
   `XDG_DATA_HOME`, `--uninstall`). Tests replace pywebview with a fake that
   loads the page. A real launch ran 8 s without errors (window not checked
   by eye). 215 tests pass.
+- Step 7a (refactor): the command table moved from `web/commands.py` to
+  `utils/commands/dispatch.py`, and the backend choice
+  (`resolve_backend_kind`, `create_backend`, `BACKENDS`) from
+  `web/spectrum_web.py` to `utils/commands/selection.py`, since the CLI, the
+  web UI and the desktop app all use them (a `utils/` subfolder: `utils/`
+  already holds more than 5 files). No behaviour change.
+- Step 7b: `spectrum-ctl` runs its lighting commands on a backend, so they
+  need no sudo once spectrum-daemon is installed. `utils.commands` gained
+  `preset` (new shared `effects.commands.parse_preset_args`) and `keys`
+  (key names resolved with the model the backend reports), and `run_words`
+  for pre-split arguments. `profile`, `default` and `info` use operations
+  the daemon does not expose, so they still drive the device directly and
+  say so when not root; `keymap` needs no device. An optional leading
+  `--backend auto|local|dbus` mirrors the web and desktop apps. `main()`
+  now returns the exit status (the console script passes it to
+  `sys.exit`), and errors print `ERROR: <reason>` instead of a traceback.
+  The old 190-line `main()` (41 branches) is gone; the module now scores
+  10/10 in pylint. Pre-existing bug fixed: `preset color-pulse keyboard
+  red,blue`, an example in the usage text, failed with "Unknown argument"
+  because a comma list was parsed as one color; `R,G,B` still reads as one
+  color. Smoke test without root and without the daemon: `status` and
+  `keys` print the installer hint (exit 1), `profile` asks for root,
+  `keymap` works. 244 tests pass.

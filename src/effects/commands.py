@@ -114,6 +114,57 @@ def parse_zone_spec(spec: str) -> tuple:
     return (zone_name, effect_name, colors, speed, 0, 0)
 
 
+ROTATIONS = {'--cw': 1, '--ccw': 2}
+
+
+def parse_preset_args(args: list[str], zones) -> tuple:
+    """'EFFECT [ZONES] [COLORS] [--speed N] [--dir DIR] [--cw|--ccw]' as values.
+
+    zones: the model's zone names. Returns (effect, zone names, colors,
+    speed, direction, clockwise); the zones default to ['all']. Raises
+    ValueError for an unknown effect, direction or argument.
+    """
+    if not args:
+        raise ValueError("Usage: preset EFFECT [ZONES] [COLORS] [--speed 1-3] "
+                         "[--dir up|down|left|right] [--cw|--ccw]")
+    effect = args[0].lower()
+    if effect not in EFFECTS:
+        raise ValueError(f"Unknown effect: {effect}. Valid: {', '.join(EFFECTS)}")
+    target, colors, speed, direction, clockwise = [], [], 2, 0, 0
+    rest = iter(args[1:])
+    for arg in rest:
+        word = arg.lower()
+        if word in ('--speed', '--dir'):
+            value = next(rest, None)
+            if value is None:
+                raise ValueError(f"{word} needs a value")
+            if word == '--speed':
+                speed = int(value)
+            elif value.lower() in DIRECTIONS:
+                direction = DIRECTIONS[value.lower()]
+            else:
+                raise ValueError(f"Unknown direction: {value}. Valid: {', '.join(DIRECTIONS)}")
+        elif word in ROTATIONS:
+            clockwise = ROTATIONS[word]
+        elif all(part.strip() in zones for part in word.split(',')):
+            target.append(word)
+        else:
+            colors.extend(_parse_color_list(arg))
+    return effect, target or ['all'], colors, speed, direction, clockwise
+
+
+def _parse_color_list(word: str) -> list:
+    """One color ('255,0,0', '#ff8800', 'red') or a comma list ('red,blue')."""
+    try:
+        return [parse_color(word)]
+    except ValueError:
+        pass
+    try:
+        return [parse_color(part) for part in word.split(',')]
+    except ValueError:
+        raise ValueError(f"Unknown argument: {word}") from None
+
+
 def cmd_preset(dev, model, name, zones, colors, *,  # pylint: disable=too-many-arguments
                speed=2, direction=0, clockwise=0):
     """Apply a named effect preset to the given zones."""

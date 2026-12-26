@@ -15,7 +15,8 @@ import sys
 import threading
 
 from utils.backend import SpectrumBackend
-from web.spectrum_web import BACKENDS, create_backend, make_server, resolve_backend_kind
+from utils.commands import BACKENDS, create_backend, resolve_backend_kind
+from web.spectrum_web import make_server
 
 APP_ID = 'io.github.lisadavinchie.LegionSpectrum'
 TITLE = 'Legion Spectrum Control'

@@ -1,9 +1,10 @@
-"""Tests for the page's /api commands, mapped onto typed backend calls."""
+"""Tests for the spectrum-ctl command language, mapped onto typed backend calls."""
 
 import pytest
 
 from effects.presets import PRESETS
-from web.commands import run_command
+from utils.backend import DeviceNotFoundError
+from utils.commands.dispatch import run_command, run_words
 
 
 def test_status_keeps_the_lines_the_page_parses(backend):
@@ -56,3 +57,46 @@ def test_bad_commands_raise_value_error_before_any_write(backend, command, messa
     with pytest.raises(ValueError, match=message):
         run_command(backend, command)
     assert not backend.calls
+
+
+def test_preset_resolves_zones_with_the_backends_model(backend):
+    output = run_command(backend, "preset color-wave keyboard,logo red,blue --speed 3 --dir left")
+    assert output == "color-wave on keyboard,logo"
+    assert backend.calls == [("apply_zone_effects", [
+        ("keyboard,logo", "color-wave", [(255, 0, 0), (0, 0, 255)], 3, 4, 0)])]
+
+
+def test_static_preset_defaults_to_white_on_all_zones(backend):
+    assert run_command(backend, "preset static") == "static on all"
+    assert backend.calls == [
+        ("apply_zone_effects", [("all", "static", [(255, 255, 255)], 2, 0, 0)])]
+
+
+def test_keys_resolve_names_groups_and_codes(backend):
+    assert run_command(backend, "keys esc:red 0x0002:blue") == "Set 2 individual keys"
+    (call,) = backend.calls
+    assert call[0] == "send_static_keys"
+    assert set(call[1].values()) == {(255, 0, 0), (0, 0, 255)} and call[1][2] == (0, 0, 255)
+
+
+def test_keys_without_a_device_raise(backend, monkeypatch):
+    monkeypatch.setattr(backend, "send_static_keys", lambda key_colors: False)
+    with pytest.raises(DeviceNotFoundError):
+        run_command(backend, "keys esc:red")
+
+
+@pytest.mark.parametrize("command, message", [
+    ("preset", "Usage: preset"),
+    ("preset sparkle", "Unknown effect"),
+    ("keys", "Usage: keys"),
+    ("keys esc", "Invalid: esc"),
+    ("keys nosuchkey:red", "Unknown key"),
+])
+def test_bad_preset_and_keys_raise_before_any_write(backend, command, message):
+    with pytest.raises(ValueError, match=message):
+        run_command(backend, command)
+    assert not backend.calls
+
+
+def test_run_words_keeps_quoted_arguments_whole(backend):
+    assert run_words(backend, ["keys", "esc:255, 0, 0"]) == "Set 1 individual keys"

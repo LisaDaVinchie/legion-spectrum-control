@@ -11,32 +11,33 @@ Zones:
   perimeter - 28 accent LEDs around the chassis edges (front, sides, rear)
   logo      - 1 LED behind the "LEGION" text on the lid
   all       - everything (key 0x0065)
+
+The lighting commands run on a SpectrumBackend (utils.commands): in-process
+as root, otherwise through spectrum-daemon, so they need no sudo once the
+daemon is installed. profile, default and info use protocol operations the
+daemon does not offer, so they drive the device directly and need root.
 """
 
+import os
 import sys
 
-from models.base import ZONE_LOGO
 from models.registry import UnknownModelError, get_model_for_detected_pid
-from utils.protocol_operations import (
-    get_brightness, set_brightness,
-    set_profile, set_profile_default, set_logo_status
-)
-from utils.cli_helpers import format_keymap, open_device, resolve_key
+from utils.backend import DeviceNotFoundError
+from utils.checks import get_info
+from utils.cli_helpers import format_keymap, open_device
+from utils.commands import BACKENDS, create_backend, resolve_backend_kind, run_words
 from utils.hid_helpers import detect_spectrum_device
-from utils.checks import get_info, status
+from utils.protocol_operations import set_profile, set_profile_default
 
-from effects.commands import (
-    parse_color, cmd_preset,
-    cmd_multi, cmd_keys, parse_zone_spec,
-    DIRECTIONS
-)
-from effects.presets import (white, stealth, rgb, lights_on, lights_off)
+DIRECT_COMMANDS = ('profile', 'default', 'info')
+BACKEND_OPTION = '--backend'
 
 
 # ---------------------------------------------------------------------------
 # Main CLI
 # ---------------------------------------------------------------------------
 def print_usage():
+    """Print the command reference."""
     print("""Lenovo Legion Gen 10 Spectrum Lighting Controller
 
 BASIC CONTROLS:
@@ -87,181 +88,103 @@ QUICK PRESETS:
   white                           White keyboard, no perimeter
   rgb                             Rainbow wave on everything
   stealth                         All lights completely off
+
+BACKEND (optional, before the command):
+  --backend auto|local|dbus       local: drive the device directly (needs root);
+                                  dbus: ask spectrum-daemon (no root);
+                                  auto (default): local as root, dbus otherwise.
+  profile, default and info always drive the device directly (root).
 """)
 
 
-def main():
-    if len(sys.argv) < 2:
-        print_usage()
-        sys.exit(0)
+def split_backend_option(args: list[str]) -> tuple[str, list[str]]:
+    """(backend choice, remaining words) from a leading '--backend NAME'."""
+    if args[:1] == [BACKEND_OPTION]:
+        if len(args) < 2 or args[1] not in BACKENDS:
+            raise ValueError(f"{BACKEND_OPTION} takes one of: {', '.join(BACKENDS)}")
+        return args[1], args[2:]
+    return 'auto', args
 
-    cmd = sys.argv[1].lower()
 
+def run_on_backend(choice: str, words: list[str]) -> int:
+    """Run a lighting command on the chosen backend; return the exit status."""
+    backend = create_backend(resolve_backend_kind(choice, os.geteuid()))
+    try:
+        print(run_words(backend, words))
+        return 0
+    except (ValueError, DeviceNotFoundError, UnknownModelError, OSError) as e:
+        print(f"ERROR: {e}")
+        if str(e).startswith("Unknown command"):
+            print("Run with no arguments for help.")
+        return 1
+    finally:
+        backend.close()
+
+
+def run_direct(cmd: str, args: list[str]) -> int:
+    """Run profile, default or info on the device itself; return the exit status."""
+    if os.geteuid() != 0:
+        print(f"ERROR: '{cmd}' drives the device directly and needs root: "
+              f"sudo spectrum-ctl {cmd} {' '.join(args)}".rstrip())
+        return 1
+    device = detect_spectrum_device()
+    if device is None:
+        print(f"ERROR: {DeviceNotFoundError()}")
+        return 1
+    try:
+        model = get_model_for_detected_pid(device.pid)
+        with open_device(device.path) as dev:
+            if cmd == 'info':
+                get_info(dev, model)
+                return 0
+            if len(args) != 1:
+                raise ValueError(f"Usage: {cmd} N")
+            n = int(args[0])
+            if cmd == 'profile':
+                set_profile(dev, n)
+                print(f"Profile: {n}")
+            else:
+                set_profile_default(dev, n)
+                print(f"Profile {n} reset to default")
+            return 0
+    except (ValueError, UnknownModelError, OSError) as e:
+        print(f"ERROR: {e}")
+        return 1
+
+
+def print_keymap() -> int:
+    """Print the detected model's key names, groups and zones (no device access)."""
     device = detect_spectrum_device()
     try:
         model = get_model_for_detected_pid(device.pid if device else None)
     except UnknownModelError as e:
         print(f"ERROR: {e}")
-        sys.exit(1)
-    zones = model.zone_codes
+        return 1
+    print(format_keymap(model))
+    return 0
 
-    if cmd == 'keymap':
-        # Pure lookup: no device needed.
-        print(format_keymap(model))
-        return
 
-    if device is None:
-        print("ERROR: Spectrum device not found (048d, ITE 8258)")
-        sys.exit(1)
-    dev = open_device(device.path)
+def main(argv=None) -> int:
+    """Run one spectrum-ctl command from argv (default: sys.argv[1:]).
 
+    Returns the exit status; the console script passes it to sys.exit().
+    """
+    args = sys.argv[1:] if argv is None else argv
     try:
-        if cmd == 'white':
-            print(white(dev, model))
-            return
+        choice, words = split_backend_option(args)
+    except ValueError as e:
+        print(f"ERROR: {e}")
+        return 1
+    if not words:
+        print_usage()
+        return 0
+    cmd = words[0].lower()
+    if cmd == 'keymap':
+        return print_keymap()
+    if cmd in DIRECT_COMMANDS:
+        return run_direct(cmd, words[1:])
+    return run_on_backend(choice, words)
 
-        if cmd == 'rgb':
-            print(rgb(dev, model))
-            return
-
-        if cmd == 'stealth':
-            print(stealth(dev, model))
-            return
-        if cmd == 'status':
-            status(dev, model)
-
-        elif cmd == 'off':
-            print(lights_off(dev))
-
-        elif cmd == 'on':
-            print(lights_on(dev, model))
-
-        elif cmd == 'brightness':
-            n = int(sys.argv[2])
-            set_brightness(dev, n)
-            print(f"Brightness: {n}")
-
-        elif cmd == 'profile':
-            n = int(sys.argv[2])
-            set_profile(dev, n)
-            print(f"Profile: {n}")
-
-        elif cmd == 'default':
-            n = int(sys.argv[2])
-            set_profile_default(dev, n)
-            print(f"Profile {n} reset to default")
-
-        elif cmd == 'logo':
-            if ZONE_LOGO not in model.zones:
-                print(f"{model.display_name} has no lid logo LED")
-                sys.exit(1)
-            on = sys.argv[2].lower() in ('on', '1', 'true', 'yes')
-            set_logo_status(dev, on)
-            print(f"Logo: {'on' if on else 'off'}")
-
-        elif cmd == 'info':
-            get_info(dev, model)
-
-        elif cmd == 'preset':
-            # preset EFFECT [zone1 zone2 ...] [color1 color2 ...] [--speed N] [--dir DIR]
-            args = sys.argv[2:]
-            if not args:
-                print("Usage: preset EFFECT [ZONES] [COLORS] [--speed 1-3] [--dir up|down|left|right]")
-                sys.exit(1)
-
-            effect_name = args[0].lower()
-            target_zones = []
-            colors = []
-            speed = 2
-            direction = 0
-            clockwise = 0
-            i = 1
-            while i < len(args):
-                a = args[i].lower()
-                if a == '--speed' and i + 1 < len(args):
-                    speed = int(args[i+1])
-                    i += 2
-                    continue
-                elif a == '--dir' and i + 1 < len(args):
-                    d = args[i+1].lower()
-                    direction = DIRECTIONS.get(d, 0)
-                    i += 2
-                    continue
-                elif a == '--cw':
-                    clockwise = 1
-                    i += 1
-                    continue
-                elif a == '--ccw':
-                    clockwise = 2
-                    i += 1
-                    continue
-                elif a in zones or ',' in a and all(p.strip() in zones for p in a.split(',')):
-                    target_zones.append(a)
-                else:
-                    try:
-                        colors.append(parse_color(a))
-                    except ValueError:
-                        # Maybe it's a zone
-                        if a in zones:
-                            target_zones.append(a)
-                        else:
-                            print(f"Unknown argument: {a}")
-                            sys.exit(1)
-                i += 1
-
-            if not target_zones:
-                target_zones = ['all']
-
-            cmd_preset(dev, model, effect_name, target_zones, colors,
-                       speed=speed, direction=direction, clockwise=clockwise)
-            if get_brightness(dev) == 0:
-                set_brightness(dev, 3)
-            print(f"{effect_name} on {', '.join(target_zones)}")
-
-        elif cmd == 'multi':
-            # multi zone1:effect:color1,color2 zone2:effect:color ...
-            try:
-                specs = [parse_zone_spec(arg) for arg in sys.argv[2:]]
-            except ValueError as e:
-                print(e)
-                sys.exit(1)
-
-            cmd_multi(dev, model, specs)
-            if get_brightness(dev) == 0:
-                set_brightness(dev, 3)
-            zones_str = ', '.join(s[0] for s in specs)
-            print(f"Applied effects to: {zones_str}")
-
-        elif cmd == 'keys':
-            # keys KEY:COLOR [KEY:COLOR ...]
-            key_colors = {}
-            for arg in sys.argv[2:]:
-                parts = arg.split(':')
-                if len(parts) != 2:
-                    print(f"Invalid: {arg}. Use KEY:COLOR (e.g. wasd:red)")
-                    sys.exit(1)
-                keycodes = resolve_key(parts[0], model)
-                color = parse_color(parts[1])
-                for kc in keycodes:
-                    key_colors[kc] = color
-
-            cmd_keys(dev, key_colors)
-            if get_brightness(dev) == 0:
-                set_brightness(dev, 3)
-            print(f"Set {len(key_colors)} individual keys")
-
-        else:
-            print(f"Unknown command: {cmd}")
-            print("Run with no arguments for help.")
-            sys.exit(1)
-
-    except Exception as e:
-        print(f"Error: {e}")
-        import traceback
-        traceback.print_exc()
-        sys.exit(1)
-    finally:
-        dev.close()
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())
