@@ -9,52 +9,13 @@ from http.server import HTTPServer
 import pytest
 
 from models.registry import UnknownModelError
-from utils.backend import SpectrumBackend
+from utils.backend import DeviceNotFoundError
 from web import spectrum_web
 
 
-class FakeBackend(SpectrumBackend):
-    """Records every call; behaviour is set through attributes."""
-
-    def __init__(self):
-        self.calls = []
-        self.model_error = None
-        self.raise_error = None
-
-    def _record(self, name, *args):
-        self.calls.append((name, *args))
-        if self.raise_error:
-            raise self.raise_error
-
-    def model(self):
-        if self.model_error:
-            raise self.model_error
-        return {"pid": 0xC197}
-
-    def sensors(self):
-        return {"ylogo": 1, "profile": "quiet"}
-
-    def set_led(self, name, value):
-        self._record("set_led", name, value)
-        return name == "ylogo"
-
-    def send_static_keys(self, key_colors):
-        self._record("send_static_keys", key_colors)
-        return True
-
-    def send_effect_groups(self, groups):
-        self._record("send_effect_groups", groups)
-        return True
-
-    def run_command(self, args):
-        self._record("run_command", args)
-        return True, "done"
-
-
 @pytest.fixture(name="server")
-def fixture_server():
-    """The handler on a free localhost port, bound to a FakeBackend."""
-    backend = FakeBackend()
+def fixture_server(backend):
+    """The handler on a free localhost port, bound to the FakeBackend."""
     httpd = HTTPServer(("127.0.0.1", 0), spectrum_web.make_handler(backend))
     thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.01},
                               daemon=True)
@@ -147,13 +108,32 @@ def test_bad_payload_is_reported_in_the_json(server):
     assert status == 200 and data["ok"] is False
 
 
-def test_post_api_splits_the_command(server):
+def test_post_api_runs_the_command_on_the_backend(server):
     url, backend = server
-    assert _request(url + "/api", {"cmd": "brightness 5"}) == (200, {"ok": True, "output": "done"})
-    assert backend.calls == [("run_command", ["brightness", "5"])]
+    assert _request(url + "/api", {"cmd": "brightness 5"}) == (
+        200, {"ok": True, "output": "Brightness: 5"})
+    assert backend.calls == [("set_brightness", 5)]
 
 
-def test_post_api_failure_is_500(server):
+@pytest.mark.parametrize("error", [
+    ValueError("bad"), DeviceNotFoundError(), UnknownModelError("C000"), OSError("busy"),
+])
+def test_post_api_expected_errors_answer_ok_false(server, error):
     url, backend = server
-    backend.raise_error = TimeoutError("timed out")
-    assert _request(url + "/api", {"cmd": "status"}) == (500, {"ok": False, "output": "timed out"})
+    backend.raise_error = error
+    assert _request(url + "/api", {"cmd": "white"}) == (
+        200, {"ok": False, "output": str(error)})
+
+
+def test_post_api_rejects_unknown_commands(server):
+    url, backend = server
+    status, data = _request(url + "/api", {"cmd": "rm -rf /"})
+    assert status == 200 and data["ok"] is False
+    assert data["output"].startswith("Unknown command: rm")
+    assert not backend.calls
+
+
+def test_post_api_unexpected_error_is_500(server):
+    url, backend = server
+    backend.raise_error = RuntimeError("boom")
+    assert _request(url + "/api", {"cmd": "status"}) == (500, {"ok": False, "output": "boom"})

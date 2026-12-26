@@ -100,7 +100,7 @@ Virtual environments (`venv/`), build output and local tooling (`.claude/`, `.vs
 | `pyproject.toml` | Setuptools metadata with a `src/` layout and no runtime dependencies; the `dev` extra brings pytest and pylint, and the console scripts `spectrum-ctl` and `spectrum-web` point at the two entry points (see [Installation](#installation)) |
 | `src/` | The code, one package per concern: the two entry points (`cli`, `web`), the lighting effects, the keyboard models and the shared HID helpers (see [Repository layout](#repository-layout)) |
 | `src/cli/` | `spectrum_ctl.py` parses the commands (`status`, `preset`, `multi`, `keys`, `keymap`, ...) and calls the effects and the protocol operations (see [Quickstart](#quickstart)) |
-| `src/web/` | `spectrum_web.py` serves the web UI on port 5555 and translates its JSON API into calls on a `SpectrumBackend` (see [Quickstart](#quickstart)) |
+| `src/web/` | `spectrum_web.py` serves the web UI on port 5555 and translates its JSON API into calls on a `SpectrumBackend`; `commands.py` maps the page's `spectrum-ctl` style commands to typed backend calls (see [Quickstart](#quickstart)) |
 | `src/utils/backend/` | `base.py` defines `SpectrumBackend`; `local.py` implements it in-process (needs root) on top of `sysfs.py` (platform LEDs, fans, temperatures), `hid_preview.py` (static keys and effect groups) and `model_payload.py` (the model layout as JSON) |
 | `src/effects/` | `builder.py` builds and sends effect packets, `commands.py` holds the effect names and the `preset` / `multi` / `keys` commands, and `presets.py` the quick presets (`white`, `rgb`, `stealth`, lights on and off) |
 | `src/models/` | `base.py` defines `Key` and `KeyboardModel`, one module per supported laptop describes its keys and zones, and `registry.py` picks the model for the detected USB product id |
@@ -144,6 +144,7 @@ flowchart TB
     effects --> utils
     utils --> effects
     utils --> models
+    web --> effects
     web --> models
     web --> utils
 
@@ -156,7 +157,7 @@ flowchart TB
     style entry fill:#eff6ff,stroke:#1d4ed8,stroke-dasharray:4 2
     style core fill:#fffbeb,stroke:#b45309,stroke-dasharray:4 2
     style base fill:#f0fdf4,stroke:#15803d,stroke-dasharray:4 2
-    linkStyle 0,1,2,3,4,6,7,8 stroke:#6b7280,stroke-width:1.5px
+    linkStyle 0,1,2,3,4,6,7,8,9 stroke:#6b7280,stroke-width:1.5px
     linkStyle 5 stroke:#dc2626,stroke-width:2px
 ```
 <!-- END package-graph -->

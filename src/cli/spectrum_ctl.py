@@ -27,8 +27,8 @@ from utils.checks import get_info, status
 
 from effects.commands import (
     parse_color, cmd_preset,
-    cmd_multi, cmd_keys,
-    DIRECTIONS, EFFECTS
+    cmd_multi, cmd_keys, parse_zone_spec,
+    DIRECTIONS
 )
 from effects.presets import (white, stealth, rgb, lights_on, lights_off)
 
@@ -117,26 +117,24 @@ def main():
 
     try:
         if cmd == 'white':
-            white(dev, model)
+            print(white(dev, model))
             return
 
         if cmd == 'rgb':
-            rgb(dev, model)
+            print(rgb(dev, model))
             return
 
         if cmd == 'stealth':
-            stealth(dev, model)
+            print(stealth(dev, model))
             return
         if cmd == 'status':
             status(dev, model)
 
         elif cmd == 'off':
-            lights_off(dev)
-            print("All lights off")
+            print(lights_off(dev))
 
         elif cmd == 'on':
-            lights_on(dev, model)
-            print("All lights on: full white, max brightness")
+            print(lights_on(dev, model))
 
         elif cmd == 'brightness':
             n = int(sys.argv[2])
@@ -222,25 +220,11 @@ def main():
 
         elif cmd == 'multi':
             # multi zone1:effect:color1,color2 zone2:effect:color ...
-            specs = []
-            for arg in sys.argv[2:]:
-                parts = arg.split(':')
-                if len(parts) < 2:
-                    print(f"Invalid spec: {arg}. Use zone:effect[:color1,color2]")
-                    sys.exit(1)
-                zone_name = parts[0].lower()
-                ename = parts[1].lower()
-                if ename not in EFFECTS:
-                    print(f"Unknown effect: {ename}")
-                    sys.exit(1)
-                colors = []
-                speed = 2
-                if len(parts) >= 3 and parts[2]:
-                    for cs in parts[2].split(','):
-                        colors.append(parse_color(cs.strip()))
-                if len(parts) >= 4:
-                    speed = int(parts[3])
-                specs.append((zone_name, ename, colors, speed, 0, 0))
+            try:
+                specs = [parse_zone_spec(arg) for arg in sys.argv[2:]]
+            except ValueError as e:
+                print(e)
+                sys.exit(1)
 
             cmd_multi(dev, model, specs)
             if get_brightness(dev) == 0:

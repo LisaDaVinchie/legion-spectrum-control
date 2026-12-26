@@ -36,3 +36,14 @@ def test_presets_use_every_zone_on_the_pro7(calls):
     presets.rgb(None, PRO7)
     assert calls["zones"] == [ZONE_KEYBOARD, ZONE_PERIMETER, "logo"]
     assert calls["logo"] == [True]
+
+
+@pytest.mark.parametrize("name, message", [
+    ("white", "White keyboard, other zones off"),
+    ("rgb", "Rainbow wave on all zones"),
+    ("stealth", "All lights off"),
+    ("on", "All lights on: full white, max brightness"),
+    ("off", "All lights off"),
+])
+def test_presets_return_what_they_did(calls, name, message):  # pylint: disable=unused-argument
+    assert presets.PRESETS[name](None, PRO7) == message

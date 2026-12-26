@@ -2,7 +2,8 @@
 
 Each preset lists the effect it wants per zone; zones the model does not
 have (a 24-zone keyboard has no perimeter strip or lid logo) are skipped,
-so every preset works on every registered model.
+so every preset works on every registered model. Each returns a one-line
+description of what it did, for the caller to show.
 """
 
 from models.base import ZONE_KEYBOARD, ZONE_LOGO, ZONE_PERIMETER
@@ -32,7 +33,7 @@ def _ensure_visible(dev):
         set_brightness(dev, DEFAULT_BRIGHTNESS)
 
 
-def white(dev, model):
+def white(dev, model) -> str:
     """White keyboard, every other zone off."""
     _apply(dev, model, [
         (ZONE_KEYBOARD, 'static', [WHITE], 0, 0, 0),
@@ -40,10 +41,10 @@ def white(dev, model):
         (ZONE_LOGO, 'static', [BLACK], 0, 0, 0),
     ])
     _ensure_visible(dev)
-    print("White keyboard, other zones off")
+    return "White keyboard, other zones off"
 
 
-def rgb(dev, model):
+def rgb(dev, model) -> str:
     """Rainbow wave on keyboard and perimeter, pulsing logo."""
     _apply(dev, model, [
         (ZONE_KEYBOARD, 'rainbow-wave', [], 2, 4, 0),
@@ -52,10 +53,10 @@ def rgb(dev, model):
     ])
     _set_logo(dev, model, True)
     _ensure_visible(dev)
-    print("Rainbow wave on all zones")
+    return "Rainbow wave on all zones"
 
 
-def stealth(dev, model):
+def stealth(dev, model) -> str:
     """Every zone black, brightness 0, logo off."""
     _apply(dev, model, [
         (ZONE_KEYBOARD, 'static', [BLACK], 0, 0, 0),
@@ -64,10 +65,10 @@ def stealth(dev, model):
     ])
     set_brightness(dev, 0)
     _set_logo(dev, model, False)
-    print("All lights off")
+    return "All lights off"
 
 
-def lights_on(dev, model):
+def lights_on(dev, model) -> str:
     """Every zone white at full brightness."""
     _apply(dev, model, [
         (ZONE_KEYBOARD, 'static', [WHITE], 0, 0, 0),
@@ -76,8 +77,20 @@ def lights_on(dev, model):
     ])
     set_brightness(dev, 9)
     _set_logo(dev, model, True)
+    return "All lights on: full white, max brightness"
 
 
-def lights_off(dev):
+def lights_off(dev) -> str:
     """Brightness 0; the effects stay stored on the device."""
     set_brightness(dev, 0)
+    return "All lights off"
+
+
+# Preset command names, as spectrum-ctl and the web page spell them.
+PRESETS = {
+    'white': white,
+    'rgb': rgb,
+    'stealth': stealth,
+    'on': lights_on,
+    'off': lambda dev, _model: lights_off(dev),
+}

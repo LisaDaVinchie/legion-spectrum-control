@@ -94,6 +94,26 @@ def parse_color(s):
     raise ValueError(f"Invalid color: {s}. Use name, R,G,B, or #RRGGBB")
 
 
+def parse_zone_spec(spec: str) -> tuple:
+    """'zone:effect[:color1,color2[:speed]]' as a cmd_multi zone spec.
+
+    Returns (zone, effect, colors, speed, direction, clockwise) with no
+    direction or rotation. Raises ValueError for a malformed spec, an
+    unknown effect or an invalid color.
+    """
+    parts = spec.split(':')
+    if len(parts) < 2:
+        raise ValueError(f"Invalid spec: {spec}. Use zone:effect[:color1,color2]")
+    zone_name, effect_name = parts[0].lower(), parts[1].lower()
+    if effect_name not in EFFECTS:
+        raise ValueError(f"Unknown effect: {effect_name}")
+    colors = []
+    if len(parts) >= 3 and parts[2]:
+        colors = [parse_color(c) for c in parts[2].split(',')]
+    speed = int(parts[3]) if len(parts) >= 4 else 2
+    return (zone_name, effect_name, colors, speed, 0, 0)
+
+
 def cmd_preset(dev, model, name, zones, colors, *,  # pylint: disable=too-many-arguments
                speed=2, direction=0, clockwise=0):
     """Apply a named effect preset to the given zones."""

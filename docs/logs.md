@@ -101,3 +101,18 @@
   keycodes as hex with or without `0x`, like `/effect-keys` already did (the
   page always sends `0x`). New tests drive the routes over a real socket
   with a fake backend; 85 tests pass.
+- Step 2: `POST /api` no longer runs `spectrum-ctl` in a subprocess with
+  the page's command string. `SpectrumBackend` lost `run_command` and gained
+  typed methods (`device_status`, `apply_preset`, `apply_zone_effects`,
+  `set_brightness` with a 0-9 check, `set_logo`), and
+  `DeviceNotFoundError`. New `web/commands.py` maps the commands the page
+  sends (`status`, `brightness N`, `logo on|off`, `multi ...`, the presets)
+  onto them; any other command is rejected before touching the device, so
+  the page is unchanged. `effects.commands.parse_zone_spec` is now the one
+  `multi` spec parser for the CLI and the web; the presets return their
+  message instead of printing it, and `effects.presets.PRESETS` names them.
+  `LocalBackend` opens the device per call under the lock `hid_preview`
+  already used (now `HID_LOCK`), so presets and live previews never
+  interleave. Without root on the Legion 5: `model` and `sensors` work,
+  `status` fails cleanly with `PermissionError` on `/dev/hidraw1`. 130 tests
+  pass.

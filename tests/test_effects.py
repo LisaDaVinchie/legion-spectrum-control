@@ -5,7 +5,7 @@ import struct
 import pytest
 
 from effects.builder import build_effect
-from effects.commands import parse_color
+from effects.commands import parse_color, parse_zone_spec
 
 
 @pytest.mark.parametrize("text, expected", [
@@ -35,3 +35,19 @@ def test_build_effect_without_colors_uses_matching_color_mode():
     # color_mode byte sits at index 11: 0x01 for animated, 0x00 for static.
     assert build_effect(1, 2, [], [0x0065])[11] == 0x01
     assert build_effect(1, 11, [], [0x0065])[11] == 0x00
+
+
+def test_parse_zone_spec_defaults_and_full_form():
+    assert parse_zone_spec("Keyboard:Static") == ("keyboard", "static", [], 2, 0, 0)
+    assert parse_zone_spec("logo:color-pulse:red,#0000ff:3") == (
+        "logo", "color-pulse", [(255, 0, 0), (0, 0, 255)], 3, 0, 0)
+
+
+@pytest.mark.parametrize("spec, message", [
+    ("keyboard", "Invalid spec"),
+    ("keyboard:sparkle", "Unknown effect"),
+    ("keyboard:static:notacolor", "Invalid color"),
+])
+def test_parse_zone_spec_rejects_bad_specs(spec, message):
+    with pytest.raises(ValueError, match=message):
+        parse_zone_spec(spec)

@@ -15,7 +15,8 @@ from utils.protocol_operations import get_brightness, get_profile, set_brightnes
 
 DEFAULT_BRIGHTNESS = 3
 
-_hid_lock = threading.Lock()
+# Shared by every in-process device operation, so requests never interleave.
+HID_LOCK = threading.Lock()
 
 
 def send_effect_groups(groups):
@@ -26,7 +27,7 @@ def send_effect_groups(groups):
     raised to DEFAULT_BRIGHTNESS, as the CLI does.
     Returns False when no Spectrum device is present.
     """
-    with _hid_lock:
+    with HID_LOCK:
         path = find_spectrum_device()
         if not path:
             return False

@@ -15,7 +15,8 @@ import sys
 from pathlib import Path
 
 from models.registry import UnknownModelError
-from utils.backend import RGB, LocalBackend, SpectrumBackend
+from utils.backend import RGB, DeviceNotFoundError, LocalBackend, SpectrumBackend
+from web.commands import run_command
 
 PORT = 5555
 HTML_PATH = Path(__file__).resolve().parent.parent / 'pages' / 'index.html'
@@ -121,9 +122,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send_json({'ok': False, 'err': str(e)})
 
     def _post_api(self, body):
+        # A rejected command or a missing device is an answer for the page
+        # (ok: false); anything else is a server error, still as JSON.
         try:
-            ok, output = self.backend.run_command(body.get('cmd', '').split())
-            self._send_json({'ok': ok, 'output': output})
+            self._send_json({'ok': True, 'output': run_command(self.backend, body.get('cmd', ''))})
+        except (ValueError, DeviceNotFoundError, UnknownModelError, OSError) as e:
+            self._send_json({'ok': False, 'output': str(e)})
         except Exception as e:  # pylint: disable=broad-exception-caught
             self._send_json({'ok': False, 'output': str(e)}, 500)
 
