@@ -104,7 +104,7 @@ Virtual environments (`venv/`), build output and local tooling (`.claude/`, `.vs
 | `src/` | The code, one package per concern: the two entry points (`cli`, `web`), the lighting effects, the keyboard models and the shared HID helpers (see [Repository layout](#repository-layout)) |
 | `src/cli/` | `spectrum_ctl.py` parses the commands (`status`, `preset`, `multi`, `keys`, `keymap`, ...) and calls the effects and the protocol operations (see [Quickstart](#quickstart)) |
 | `src/web/` | `spectrum_web.py` serves the web UI on port 5555 and translates its JSON API into calls on a `SpectrumBackend`; `commands.py` maps the page's `spectrum-ctl` style commands to typed backend calls (see [Quickstart](#quickstart)) |
-| `src/dbus_service/` | `spectrum_daemon.py` owns `io.github.lisadavinchie.LegionSpectrum1` on the system bus; `service.py` holds the method table, argument checks and polkit gate, `authorizer.py` asks polkit, and `bus.py` dispatches the calls and serves the introspection XML |
+| `src/dbus_service/` | `spectrum_daemon.py` owns `io.github.lisadavinchie.LegionSpectrum1` on the system bus; `service.py` holds the method table, argument checks and polkit gate, `authorizer.py` asks polkit, `bus.py` dispatches the calls and serves the introspection XML, and `client.py` holds `DBusBackend`, the unprivileged client the web UI uses without root |
 | `src/utils/backend/` | `base.py` defines `SpectrumBackend`; `local.py` implements it in-process (needs root) on top of `sysfs.py` (platform LEDs, fans, temperatures), `hid_preview.py` (static keys and effect groups) and `model_payload.py` (the model layout as JSON) |
 | `src/effects/` | `builder.py` builds and sends effect packets, `commands.py` holds the effect names and the `preset` / `multi` / `keys` commands, and `presets.py` the quick presets (`white`, `rgb`, `stealth`, lights on and off) |
 | `src/models/` | `base.py` defines `Key` and `KeyboardModel`, one module per supported laptop describes its keys and zones, and `registry.py` picks the model for the detected USB product id |
@@ -153,6 +153,7 @@ flowchart TB
     effects --> utils
     utils --> effects
     utils --> models
+    web -.-> dbus_service
     web --> effects
     web --> models
     web --> utils
@@ -166,7 +167,7 @@ flowchart TB
     style entry fill:#eff6ff,stroke:#1d4ed8,stroke-dasharray:4 2
     style core fill:#fffbeb,stroke:#b45309,stroke-dasharray:4 2
     style base fill:#f0fdf4,stroke:#15803d,stroke-dasharray:4 2
-    linkStyle 0,1,2,3,4,5,6,7,9,10,11,12 stroke:#6b7280,stroke-width:1.5px
+    linkStyle 0,1,2,3,4,5,6,7,9,10,11,12,13 stroke:#6b7280,stroke-width:1.5px
     linkStyle 8 stroke:#dc2626,stroke-width:2px
 ```
 <!-- END package-graph -->
@@ -209,7 +210,7 @@ sudo spectrum-ctl status
 
 ### 4. Install the web UI as a service (optional)
 
-The unit runs `/opt/legion-spectrum-control/venv/bin/spectrum-web`; then open `http://localhost:5555`.
+The unit runs `/opt/legion-spectrum-control/venv/bin/spectrum-web` as root; then open `http://localhost:5555`. The web UI listens on `127.0.0.1` by default. To reach it from another device, add `--host 0.0.0.0` to `ExecStart` in the installed unit (then run `sudo systemctl daemon-reload && sudo systemctl restart spectrum-web.service`).
 
 ```bash
 sudo cp /opt/legion-spectrum-control/spectrum-web.service /etc/systemd/system/
@@ -251,7 +252,7 @@ To remove the files again, run `sudo packaging/install.sh --uninstall`.
 - **Read** methods `GetModel`, `GetSensors` and `GetStatus` return JSON strings and are open to every caller.
 - **Write** methods `SetLed`, `SetStaticKeys`, `SetEffectGroups`, `ApplyPreset`, `ApplyZoneEffects`, `SetBrightness` and `SetLogo` require the polkit action `io.github.lisadavinchie.LegionSpectrum1.control` (no password for the active local session, admin password otherwise); arguments are validated before the hardware is touched.
 
-This is unfinished: neither the web UI nor a desktop app uses the daemon yet.
+This is unfinished: the web UI uses the daemon when run without root (see [Web UI](#web-ui)); a desktop app is still to come.
 
 ## Quickstart
 
@@ -262,6 +263,8 @@ cd src
 sudo python3 -m cli.spectrum_ctl status
 sudo python3 -m web.spectrum_web
 ```
+
+With the daemon installed (Installation step 6) the web UI needs no sudo: run `python3 -m web.spectrum_web` from `src/`.
 
 `keymap` prints the model name and its keys. It does not need the device, but without one it needs `LEGION_MODEL_PID` (`C197` or `C195`) and exits with an error naming the variable otherwise. The model registry documents it:
 
@@ -297,6 +300,22 @@ The web UI runs on `http://localhost:5555` and provides:
 - **Custom Effect**: pick effect, zones, colors, and speed
 - **Hardware Monitor**: live fan speeds, temps, and platform profile from the `legion-laptop` kernel module
 - **Multi-Zone Builder**: independent effect/color per zone
+
+Options of `spectrum-web`:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--backend auto\|local\|dbus` | `auto` | `local` drives the hardware in-process and needs root; `dbus` asks `spectrum-daemon` over the system bus and needs no root; `auto` picks `local` when run as root, `dbus` otherwise |
+| `--host` | `127.0.0.1` | Address to listen on (earlier versions listened on `0.0.0.0`) |
+| `--port` | `5555` | Port to listen on |
+
+With the daemon installed ([Installation](#6-optional-d-bus-daemon-work-in-progress) step 6), run it without sudo from the repository's venv:
+
+```bash
+venv/bin/spectrum-web
+```
+
+Without the daemon, the page shows "spectrum-daemon is not available ... install it with packaging/install.sh". A non-loopback `--host` on the `dbus` backend prints a warning: the server then acts with the user's polkit rights for anyone who can reach it.
 
 ### CLI reference
 

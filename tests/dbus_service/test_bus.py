@@ -2,8 +2,6 @@
 
 import asyncio
 import json
-import shutil
-import subprocess
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -16,14 +14,11 @@ from dbus_service.bus import MessageHandler, introspection_xml
 from dbus_service.service import BUS_NAME, INTERFACE, METHODS, OBJECT_PATH, SpectrumService
 
 
-class AllowIf(Authorizer):
-    """Allows while .allow is true."""
-
-    def __init__(self):
-        self.allow = True
+class AllowAll(Authorizer):  # pylint: disable=too-few-public-methods
+    """Allows every call."""
 
     async def is_authorized(self, sender, action):
-        return self.allow
+        return True
 
 
 class FakeBus:
@@ -42,9 +37,9 @@ def _call_msg(member, signature='', body=(), path=OBJECT_PATH, interface=INTERFA
 
 
 def _handle(backend, msg):
-    """(handler's return value, messages sent) for one message."""
+    """(handler's return value, messages sent) for one message; every call allowed."""
     bus = FakeBus()
-    handler = MessageHandler(bus, SpectrumService(backend, AllowIf()))
+    handler = MessageHandler(bus, SpectrumService(backend, AllowAll()))
 
     async def run():
         result = handler(msg)
@@ -105,21 +100,7 @@ def test_no_reply_expected_sends_nothing(backend):
 
 # --- integration: a private dbus-daemon, the real dbus-fast client ----------
 
-@pytest.fixture(name="bus_address")
-def fixture_bus_address():
-    """Address of a throwaway session-type dbus-daemon."""
-    if shutil.which('dbus-daemon') is None:
-        pytest.skip("dbus-daemon is not installed")
-    with subprocess.Popen(['dbus-daemon', '--session', '--nofork', '--print-address=1'],
-                          stdout=subprocess.PIPE, text=True) as daemon:
-        try:
-            yield daemon.stdout.readline().strip()
-        finally:
-            daemon.terminate()
-
-
-def test_client_proxy_round_trip(bus_address, backend):
-    authorizer = AllowIf()
+def test_client_proxy_round_trip(bus_address, backend, authorizer):
 
     async def run():
         server = await MessageBus(bus_address=bus_address).connect()

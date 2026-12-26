@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """
 Web UI for Lenovo Legion Gen 10 Spectrum Lighting Controller.
-Run from src/ with: sudo python3 -m web.spectrum_web
+Run from src/ with: python3 -m web.spectrum_web [--backend auto|local|dbus]
 Then open http://localhost:5555
 
 The request handler only translates HTTP to SpectrumBackend calls; which
-backend drives the hardware is chosen in main().
+backend drives the hardware is chosen in main(): in-process as root
+(LocalBackend), otherwise through spectrum-daemon (DBusBackend).
 """
 
+import argparse
 import http.server
 import json
 import os
@@ -19,6 +21,9 @@ from utils.backend import RGB, DeviceNotFoundError, LocalBackend, SpectrumBacken
 from web.commands import run_command
 
 PORT = 5555
+DEFAULT_HOST = '127.0.0.1'
+LOOPBACK_HOSTS = ('127.0.0.1', 'localhost', '::1')
+BACKENDS = ('auto', 'local', 'dbus')
 HTML_PATH = Path(__file__).resolve().parent.parent / 'pages' / 'index.html'
 
 
@@ -67,6 +72,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         length = int(self.headers.get('Content-Length', 0))
         return json.loads(self.rfile.read(length)) if length else {}
 
+    def _send_unavailable_as_503(self, read):
+        """Send read()'s result, or {'error'} with 503 when it cannot be read.
+
+        An unknown model, or a daemon that is not installed or not reachable
+        (OSError, from DBusBackend), is a state the page shows, not a crash.
+        """
+        try:
+            self._send_json(read())
+        except (UnknownModelError, OSError) as e:
+            self._send_json({'error': str(e)}, 503)
+
     def do_GET(self):  # pylint: disable=invalid-name
         """Page, sensor readings and model layout."""
         if self.path in ('/', '/index.html'):
@@ -75,12 +91,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(HTML_PATH.read_bytes())
         elif self.path == '/sys':
-            self._send_json(self.backend.sensors())
+            self._send_unavailable_as_503(self.backend.sensors)
         elif self.path == '/model':
-            try:
-                self._send_json(self.backend.model())
-            except UnknownModelError as e:
-                self._send_json({'error': str(e)}, 503)
+            self._send_unavailable_as_503(self.backend.model)
         elif self.path == '/favicon.ico':
             self.send_response(204)
             self.end_headers()
@@ -137,15 +150,62 @@ def make_handler(backend: SpectrumBackend) -> type[Handler]:
     return type('BoundHandler', (Handler,), {'backend': backend})
 
 
-def main():
-    """Serve the web UI on PORT, driving the hardware in-process."""
-    if os.geteuid() != 0:
-        print("This needs root for hidraw access. "
-              "Run from src/ with: sudo python3 -m web.spectrum_web")
-        sys.exit(1)
+def parse_args(argv=None) -> argparse.Namespace:
+    """Command-line options of spectrum-web."""
+    parser = argparse.ArgumentParser(
+        prog='spectrum-web', description="Web UI for Legion Spectrum lighting.")
+    parser.add_argument('--host', default=DEFAULT_HOST,
+                        help="address to listen on (default %(default)s; 0.0.0.0 lets "
+                             "anyone on the network change the lighting)")
+    parser.add_argument('--port', type=int, default=PORT, help="default %(default)s")
+    parser.add_argument('--backend', choices=BACKENDS, default='auto',
+                        help="'local' drives the hardware in-process (needs root), 'dbus' "
+                             "asks spectrum-daemon; 'auto' (default) picks local as root, "
+                             "dbus otherwise")
+    return parser.parse_args(argv)
 
-    server = http.server.HTTPServer(('0.0.0.0', PORT), make_handler(LocalBackend()))
-    print(f"Legion Spectrum Control running at http://localhost:{PORT}")
+
+def resolve_backend_kind(choice: str, euid: int) -> str:
+    """'local' or 'dbus' for a --backend choice and the effective user id."""
+    if choice == 'auto':
+        return 'local' if euid == 0 else 'dbus'
+    return choice
+
+
+def create_backend(kind: str) -> SpectrumBackend:
+    """The backend of that kind; exits with a hint when it cannot work."""
+    if kind == 'local':
+        if os.geteuid() != 0:
+            sys.exit("The local backend needs root for hidraw access: run with sudo, "
+                     "or use --backend dbus with spectrum-daemon installed.")
+        return LocalBackend()
+    try:
+        # dbus-fast is the optional 'daemon' extra: imported only when used.
+        from dbus_service.client import DBusBackend  # pylint: disable=import-outside-toplevel
+    except ImportError as e:
+        sys.exit(f"The dbus backend needs the 'daemon' extra "
+                 f"(pip install '.[daemon]'): {e}")
+    try:
+        return DBusBackend()
+    except OSError as e:
+        sys.exit(f"Cannot reach the system bus: {e}")
+
+
+def make_server(host: str, port: int, backend: SpectrumBackend) -> http.server.HTTPServer:
+    """An HTTP server for the web UI on backend; port 0 picks a free port."""
+    return http.server.HTTPServer((host, port), make_handler(backend))
+
+
+def main(argv=None):
+    """Serve the web UI on the chosen address and backend until interrupted."""
+    args = parse_args(argv)
+    kind = resolve_backend_kind(args.backend, os.geteuid())
+    if kind == 'dbus' and args.host not in LOOPBACK_HOSTS:
+        print(f"Warning: listening on {args.host} lets anyone who can reach it change "
+              "the lighting with your polkit rights.")
+    server = make_server(args.host, args.port, create_backend(kind))
+    print(f"Legion Spectrum Control ({kind} backend) running at "
+          f"http://{args.host}:{server.server_address[1]}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

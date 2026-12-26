@@ -152,3 +152,22 @@
   the names against `dbus_service.service` and run the installer into a
   temporary `DESTDIR`. `systemd-analyze verify` accepts the unit. Not yet
   run as root on the laptop. 175 tests pass.
+- Step 5: `dbus_service/client.py` adds `DBusBackend`, a `SpectrumBackend`
+  that calls spectrum-daemon. The web server is synchronous and dbus-fast is
+  asyncio, so the client runs its own loop in a thread (the `MessageBus` is
+  built inside it: it binds to the running loop) and blocks on each call,
+  up to 120 s to leave room for a polkit password dialog. Daemon errors map
+  back to the backend contract: `InvalidArgs` -> `ValueError`,
+  `AccessDenied` -> `PermissionError`, `DeviceNotFound`/`UnknownModel` ->
+  the matching exceptions (new `UnknownModelError.from_message`), daemon not
+  installed -> `OSError` naming `packaging/install.sh`. `spectrum-web` gains
+  `--backend auto|local|dbus` (auto: local as root, dbus otherwise),
+  `--host` and `--port`, and `make_server()` for the coming desktop app.
+  `--host` now defaults to 127.0.0.1 instead of 0.0.0.0: over D-Bus the web
+  server acts with the user's polkit rights, so listening on the network
+  would hand them to anyone who can reach it (a warning is printed if so).
+  Smoke test without root and without the daemon installed: `/api` answered
+  `ok: false` with the installer hint, but `GET /model` and `GET /sys`
+  crashed the request; both now answer 503 with `{error}`, which the page
+  already shows. Tests drive the web handler -> `DBusBackend` -> private bus
+  -> daemon service -> fake backend chain end to end. 202 tests pass.

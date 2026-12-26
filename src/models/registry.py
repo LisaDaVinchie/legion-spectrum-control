@@ -51,6 +51,14 @@ class UnknownModelError(Exception):
         super().__init__(message)
         self.pid = pid
 
+    @classmethod
+    def from_message(cls, message: str) -> 'UnknownModelError':
+        """The error with a message built elsewhere, e.g. relayed by spectrum-daemon."""
+        error = cls.__new__(cls)
+        Exception.__init__(error, message)
+        error.pid = None
+        return error
+
 
 def get_model(pid: str) -> KeyboardModel:
     """Look up the KeyboardModel for a given PID (case-insensitive)."""
