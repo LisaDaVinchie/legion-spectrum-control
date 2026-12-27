@@ -53,5 +53,6 @@ def _backdrop_payload(backdrop: Backdrop | None) -> dict | None:
     return {
         'grid_cols': backdrop.grid_cols,
         'grid_rows': backdrop.grid_rows,
+        'unit': backdrop.unit,
         'keys': [asdict(k) for k in backdrop.keys],
     }

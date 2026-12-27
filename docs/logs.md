@@ -242,3 +242,10 @@
   Hover preview is now a checkbox, off by default, and the lighting applied
   last is sent again when the pointer leaves the keyboard. The web server is
   a `ThreadingHTTPServer`, since one idle connection blocked every request.
+- 24-zone model (`C195`): the keys under the zones are now the laptop's own
+  layout (ISO, Spanish labels) instead of the Legion Pro 7's, estimated from
+  24 photos with one zone lit in each. The photos agree with 24 equal strips.
+  `Backdrop` gained `unit` (cells per key pitch), as this layout does not
+  fit quarter-key columns. A key shows the color of every zone crossing it,
+  not only of the one under its centre. `arrows` is now zones 16-18: 17-18
+  left out the left arrow.

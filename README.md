@@ -47,7 +47,7 @@ Two models are supported. The model is resolved from the USB product id of the d
 | Legion Pro 7 16IAX10H | `C197` | 101 per-key LEDs | 28 LEDs | lid logo |
 | Legion 5 Gen 10 15IRX10 | `C195` | 24 RGB zones (named 0..23) | none | none |
 
-The 24-zone model is drawn as 24 equal-width, full-height vertical strips, left to right, as other Legion tools draw it; the web UI shows the keys faintly underneath and tints each key with the color of the strip its centre falls in. Its keycodes (0x0001-0x0018, zone n = code n+1) are confirmed on hardware and match Lenovo Legion Toolkit and legion-control-linux.
+The 24-zone model is drawn as 24 equal-width, full-height vertical strips, left to right, as other Legion tools draw it and as photos with one zone lit at a time confirm. The web UI draws the laptop's own key layout under them, and each key shows the color of every zone crossing it; the labels are Spanish ISO, with positions estimated from the photos, and other language versions have other labels. Its keycodes (0x0001-0x0018, zone n = code n+1) are confirmed on hardware and match Lenovo Legion Toolkit and legion-control-linux.
 
 Every other Linux RGB tool for Legion laptops tops out at 4-zone control. On the Pro 7 the Gen 10 Spectrum hardware supports **individual key addressing**, with 101 keys, 28 perimeter accent LEDs and the lid logo all independently controllable. This project is the first and only open-source implementation of that protocol on Linux.
 
@@ -190,7 +190,7 @@ On Ubuntu 26.04 and similar, use the Debian package. On other distributions, fol
 
 ### Debian and Ubuntu package (recommended)
 
-The package installs the CLI, web UI, desktop app, daemon and app grid launcher, with dependencies from apt (`python3-webview` 6.1 or later, `python3-dbus-fast` 4.0 or later). There is no venv, nothing to compile, and using the app needs no sudo. It has been checked on Ubuntu 26.04 by a simulated install and by running the unpacked package, not yet by a real install.
+The package installs the CLI, web UI, desktop app, daemon and app grid launcher, with dependencies from apt (`python3-webview` 6.1 or later, `python3-dbus-fast` 4.0 or later). There is no venv, nothing to compile, and using the app needs no sudo. It has been installed and works on Ubuntu 26.04 on a Legion 5 15IRX10.
 
 If you installed by hand before, first remove those files: they override the package's. Run this from your old clone, before installing the package (the uninstallers run afterwards would delete the package's own files).
 
@@ -216,6 +216,12 @@ Install it from the same folder, then open "Legion Spectrum Control" from the ap
 
 ```bash
 sudo apt install ./dist/legion-spectrum-control_0.1.0_all.deb
+```
+
+If you rebuild the package without a version change, run this from the same folder to install it over the old one.
+
+```bash
+sudo apt install --reinstall ./dist/legion-spectrum-control_0.1.0_all.deb
 ```
 
 To remove it again:
@@ -381,6 +387,7 @@ The web UI runs on `http://localhost:5555`, adapts its layout to the window widt
 - **Custom Effect**: pick effect, zones, colors, and speed
 - **Hardware Monitor**: live fan speeds, temps, and platform profile from the `legion-laptop` kernel module
 - **Multi-Zone Builder**: independent effect/color per zone
+- **Preview on hover**: a checkbox by the paint controls, off by default, that lights the key under the pointer on the laptop; the last applied lighting returns when the pointer leaves the keyboard
 
 Options of `spectrum-web`:
 
@@ -455,7 +462,7 @@ PER-KEY:
 
 KEY GROUPS (run `keymap` for the detected model's):
   Pro 7:     wasd, arrows, numpad, fkeys
-  Legion 5:  arrows, numpad (zones are named 0..23)
+  Legion 5:  arrows (zones 16-18), numpad (zones are named 0..23)
 ```
 
 ### Linux driver setup (Gen 10)

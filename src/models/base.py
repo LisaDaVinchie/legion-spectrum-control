@@ -86,10 +86,12 @@ class Backdrop:
 
     Zone-lit keyboards (e.g. 24-zone) have far fewer LEDs than keys. The web
     UI stretches the model's zone grid over this outline, so each zone shows
-    which keys it covers.
+    which keys it covers. The grid is only a coordinate system, as fine as
+    the layout needs: unit is how many of its cells make one key pitch.
     """
     grid_cols: int
     grid_rows: int
+    unit: int
     keys: list[KeyOutline]
 
 
