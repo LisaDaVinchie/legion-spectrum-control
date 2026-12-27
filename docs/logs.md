@@ -212,3 +212,13 @@
   color. Smoke test without root and without the daemon: `status` and
   `keys` print the installer hint (exit 1), `profile` asks for root,
   `keymap` works. 244 tests pass.
+
+## 2026-12-27
+
+- Web page layout, seen broken in the desktop app at 1280 px: the keyboard
+  had a fixed width, so the page scrolled sideways and the paint controls
+  left their card. `fitKeyboard()` now zooms the keyboard down to its box
+  (never up), and below 1500 px the controls go under it in columns.
+  `select` is drawn with `appearance: none`, because WebKitGTK painted a
+  light widget under the page's light text. Checked in WebKitGTK renders at
+  900, 1280 and 1800 px (`C195`) and 1280 px (`C197`): no horizontal overflow.

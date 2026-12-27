@@ -7,6 +7,7 @@
     <title>Legion Spectrum Control</title>
     <style>
         :root {
+            color-scheme: dark;
             --bg: #0d0d0d;
             --card: #1a1a1a;
             --border: #333;
@@ -181,6 +182,7 @@
         }
 
         input[type=color] {
+            flex-shrink: 0;
             width: 48px;
             height: 32px;
             border: 1px solid var(--border);
@@ -210,9 +212,13 @@
             transform: scale(1.15);
         }
 
+        /* appearance: none, or WebKitGTK paints its own light widget under our light text. */
         select {
-            padding: 0.5rem;
-            background: var(--bg);
+            appearance: none;
+            -webkit-appearance: none;
+            min-width: 0;
+            padding: 0.5rem 1.8rem 0.5rem 0.5rem;
+            background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23888'/%3E%3C/svg%3E") no-repeat right 0.7rem center;
             color: var(--text);
             border: 1px solid var(--border);
             border-radius: 4px;
@@ -351,6 +357,51 @@
             background: #111;
             border-radius: 10px;
             border: 1px solid #222;
+        }
+
+        /* Keyboard and its controls: side by side when the keyboard fits at a
+           readable size, otherwise the controls go below it in columns. */
+        .kb-layout {
+            display: flex;
+            gap: 25px;
+            align-items: flex-start;
+        }
+
+        /* fitKeyboard() zooms #keyboard to this box's width. */
+        .kb-stage {
+            flex: 1 1 0;
+            min-width: 0;
+            overflow: hidden;
+        }
+
+        #kb-sidebar {
+            flex: 0 0 300px;
+        }
+
+        .kb-tools {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.4rem;
+            margin-bottom: 0.6rem;
+        }
+
+        @media (max-width: 1500px) {
+            .kb-layout {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .kb-stage {
+                flex: none;
+            }
+
+            #kb-sidebar {
+                flex: none;
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+                gap: 0 25px;
+            }
         }
     </style>
 </head>
@@ -586,18 +637,19 @@
     <div class="card" style="margin-top:1rem;" id="keyboard-card">
         <h2>Per-Key RGB <span id="model-name" style="color:var(--dim);font-weight:normal;"></span></h2>
 
-        <div style="display:flex; gap:25px; align-items:flex-start;">
+        <div class="kb-layout">
 
-            <!-- Keyboard (natural size, left-justified) -->
-            <div style="flex:0 0 auto; display:flex; overflow-x:auto;">
+            <!-- Keyboard (scaled down to fit, never up) -->
+            <div class="kb-stage" id="kb-stage">
                 <div id="keyboard"></div>
             </div>
 
             <!-- Controls sidebar -->
-            <div style="flex:1; flex-shrink:0; min-width:200px;" id="kb-sidebar">
+            <div id="kb-sidebar">
+                <div class="kb-panel">
                 <label style="color:var(--dim);font-size:0.85rem;display:block;margin-bottom:0.4rem;">Paint
                     Color</label>
-                <div style="display:flex;align-items:center;gap:0.4rem;margin-bottom:0.6rem;">
+                <div class="kb-tools">
                     <input type="color" id="paint-color" value="#ff0000">
                     <button class="btn" onclick="selectAll()" style="font-size:0.75rem;padding:0.4rem 0.6rem;">Select
                         All</button>
@@ -650,6 +702,8 @@
                         onclick="onPaintColorChange('#000000')" title="Off"></div>
                 </div>
 
+                </div>
+                <div class="kb-panel">
                 <label style="color:var(--dim);font-size:0.85rem;display:block;margin-bottom:0.4rem;">Gaming</label>
                 <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-bottom:0.6rem;">
                     <button class="btn" onclick="gamerPreset('fps')"
@@ -729,6 +783,8 @@
                         style="font-size:0.65rem;padding:0.25rem 0.4rem;border-color:#555;flex:1;">Reset Groups</button>
                 </div>
 
+                </div>
+                <div class="kb-panel">
                 <div id="modifier-hint"
                     style="display:none;background:#111;border:1px solid var(--accent);border-radius:6px;padding:0.5rem;margin-bottom:0.6rem;">
                     <label style="color:var(--accent);font-size:0.75rem;display:block;margin-bottom:0.2rem;">Modifier
@@ -751,6 +807,7 @@
                         style="font-size:0.65rem;padding:0.2rem 0.4rem;">Next</button>
                     <button class="btn" onclick="calStop()"
                         style="font-size:0.65rem;padding:0.2rem 0.4rem;">Stop</button>
+                </div>
                 </div>
             </div>
 
@@ -1180,6 +1237,15 @@
                 }
                 kb.appendChild(frontStrip);
             }
+        }
+
+        // Zoom the keyboard down to the width of its box; key sizes stay in natural px.
+        function fitKeyboard() {
+            const kb = document.getElementById('keyboard');
+            kb.style.zoom = 1;
+            const natural = kb.offsetWidth;
+            const available = document.getElementById('kb-stage').clientWidth;
+            if (natural && available) kb.style.zoom = Math.min(1, available / natural);
         }
 
         // Zoned keyboards: the physical keys are drawn faintly (outlines, not LEDs) and the
@@ -2106,7 +2172,7 @@
                 if (p && !presetKeyNames(p).every(n => n in KC)) btn.style.display = 'none';
             }
             // Hide preset rows left empty, with their label.
-            for (const row of document.querySelectorAll('#kb-sidebar > div')) {
+            for (const row of document.querySelectorAll('#kb-sidebar .kb-panel > div')) {
                 const btns = [...row.querySelectorAll('button')];
                 if (btns.length && btns.every(b => b.style.display === 'none')) {
                     row.style.display = 'none';
@@ -2118,11 +2184,12 @@
 
         // Init: the visualizer needs the model; status and monitor do not.
         loadModel()
-            .then(() => { applyModelToPage(); buildKeyboard(); })
+            .then(() => { applyModelToPage(); buildKeyboard(); fitKeyboard(); })
             .catch(e => {
                 toast(e.message, false);
                 document.getElementById('keyboard').textContent = e.message;
             });
+        window.addEventListener('resize', fitKeyboard);
         refreshStatus();
         refreshSysStatus();
         setInterval(refreshSysStatus, 5000);

@@ -1,6 +1,7 @@
 """Tests for the web server's HTTP routes, served over a fake backend."""
 
 import json
+import re
 import threading
 import urllib.error
 import urllib.request
@@ -51,6 +52,13 @@ def test_index_is_served(server):
     status, body = _request(url + "/")
     assert status == 200
     assert body == spectrum_web.HTML_PATH.read_bytes()
+
+
+def test_every_element_the_page_script_looks_up_exists():
+    page = spectrum_web.HTML_PATH.read_text(encoding="utf-8")
+    used = set(re.findall(r"getElementById\('([^']+)'\)", page))
+    assert {"keyboard", "kb-stage"} <= used
+    assert used <= set(re.findall(r'\bid="([^"]+)"', page))
 
 
 def test_get_sys_returns_the_sensors(server):
