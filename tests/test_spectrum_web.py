@@ -2,10 +2,10 @@
 
 import json
 import re
+import socket
 import threading
 import urllib.error
 import urllib.request
-from http.server import HTTPServer
 
 import pytest
 
@@ -17,7 +17,7 @@ from web import spectrum_web
 @pytest.fixture(name="server")
 def fixture_server(backend):
     """The handler on a free localhost port, bound to the FakeBackend."""
-    httpd = HTTPServer(("127.0.0.1", 0), spectrum_web.make_handler(backend))
+    httpd = spectrum_web.make_server("127.0.0.1", 0, backend)
     thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.01},
                               daemon=True)
     thread.start()
@@ -59,6 +59,19 @@ def test_every_element_the_page_script_looks_up_exists():
     used = set(re.findall(r"getElementById\('([^']+)'\)", page))
     assert {"keyboard", "kb-stage"} <= used
     assert used <= set(re.findall(r'\bid="([^"]+)"', page))
+
+
+def test_an_idle_connection_does_not_block_other_requests(server):
+    url, _ = server
+    with socket.create_connection(("127.0.0.1", int(url.rsplit(":", 1)[1]))):
+        assert _request(url + "/sys")[0] == 200
+
+
+def test_hover_preview_is_off_by_default():
+    page = spectrum_web.HTML_PATH.read_text(encoding="utf-8")
+    assert "let hoverPreview = false;" in page
+    checkbox = re.search(r'<input[^>]*id="hover-preview"[^>]*>', page)
+    assert checkbox and "checked" not in checkbox[0].replace("this.checked", "")
 
 
 def test_get_sys_returns_the_sensors(server):

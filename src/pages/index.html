@@ -661,6 +661,10 @@
                     <button class="btn" onclick="kbEraser()" id="eraser-btn"
                         style="font-size:0.75rem;padding:0.4rem 0.6rem;">Eraser</button>
                 </div>
+                <label style="color:var(--dim);font-size:0.75rem;display:flex;align-items:center;gap:0.4rem;margin-bottom:0.6rem;"
+                    title="Light the key under the pointer on the laptop; your lighting returns when the pointer leaves">
+                    <input type="checkbox" id="hover-preview" autocomplete="off" onchange="setHoverPreview(this.checked)">
+                    Preview on hover</label>
                 <div class="color-swatches" style="margin-bottom:0.4rem;">
                     <div class="swatch" style="background:#E63946" onclick="onPaintColorChange('#E63946')"
                         title="Crimson"></div>
@@ -849,8 +853,34 @@
             return 'multi ' + specs.join(' ');
         }
 
+        // Commands that do not replace the lighting effect.
+        const NOT_LIGHTING = ['status', 'brightness', 'logo'];
+
+        // Re-sends the lighting last applied on purpose; null until there is one.
+        let restoreLighting = null;
+
+        function postJson(url, body) {
+            return fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+        }
+
+        // Make send() the lighting to return to after a hover preview, and run it.
+        async function applyLighting(send) {
+            restoreLighting = send;
+            await cancelPreview();
+            return send();
+        }
+
         async function run(cmdStr) {
-            await api(forModel(cmdStr));
+            const cmd = forModel(cmdStr);
+            if (!NOT_LIGHTING.includes(cmd.split(' ')[0])) {
+                restoreLighting = () => postJson(API, { cmd });
+                await cancelPreview();
+            }
+            await api(cmd);
             refreshStatus();
         }
 
@@ -1081,12 +1111,13 @@
         let appliedGroups = [];         // [{effect, speed, colors, keys:[codes]}] — applied to hardware
         let keyColors = {};             // keycode -> hex color (for visual state tracking)
         let eraserMode = false;
-        let livePreview = true;
+        let hoverPreview = false;       // light the key under the pointer on the hardware
 
         // Throttled preview — max one HID write per 150ms
         let _previewTimer = null;
         let _previewQueue = null;
         let _previewInFlight = false;
+        let _previewDone = Promise.resolve();   // settles when the in-flight write ends
 
         function previewHW(keysObj) {
             _previewQueue = keysObj;
@@ -1097,16 +1128,38 @@
                 const payload = _previewQueue;
                 _previewQueue = null;
                 _previewInFlight = true;
-                fetch('/preview', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ keys: payload })
-                }).catch(() => { }).finally(() => {
+                _previewDone = postJson('/preview', { keys: payload }).catch(() => { }).finally(() => {
                     _previewInFlight = false;
                     // If more queued while we were in-flight, fire again
                     if (_previewQueue) previewHW(_previewQueue);
                 });
             }, 150);
+        }
+
+        // Drop a preview not sent yet, and wait for the one being sent, so that
+        // neither lands on top of what is applied next.
+        function cancelPreview() {
+            _previewQueue = null;
+            return _previewDone;
+        }
+
+        // Light exactly these keys, and return to them after a hover preview.
+        function applyStaticState(state) {
+            restoreLighting = () => postJson('/preview', { keys: state });
+            previewHW(state);
+        }
+
+        function setHoverPreview(on) {
+            hoverPreview = on;
+        }
+
+        // The pointer left the keyboard: undo the hover preview.
+        async function endHoverPreview() {
+            if (!hoverPreview) return;
+            await cancelPreview();
+            try {
+                await (restoreLighting || (() => postJson('/preview', { keys: {} })))();
+            } catch (e) { }
         }
 
         function buildFullHWState(extraCode, extraColor) {
@@ -1142,14 +1195,10 @@
             key.addEventListener('mousedown', (e) => { e.preventDefault(); toggleSelect(key); });
             key.addEventListener('mouseenter', (e) => {
                 if (e.buttons === 1) { toggleSelect(key); }
-                else if (livePreview) {
+                else if (hoverPreview) {
                     const c = eraserMode ? '#000000' : document.getElementById('paint-color').value;
                     previewHW(buildFullHWState(parseInt(key.dataset.code), c));
                 }
-            });
-            key.addEventListener('mouseleave', (e) => {
-                if (e.buttons !== 1 && livePreview && !keyColors[parseInt(key.dataset.code)])
-                    previewHW(buildFullHWState(null, null));
             });
             return key;
         }
@@ -1410,7 +1459,7 @@
             appliedGroups = [];
             keyColors = {};
             document.querySelectorAll('.kb-key').forEach(resetKeyEl);
-            if (livePreview) previewHW({});
+            applyStaticState({});
         }
 
         function kbEraser() {
@@ -1449,11 +1498,7 @@
                 keys: g.keys.map(c => '0x' + c.toString(16).padStart(4, '0')),
             }));
             try {
-                await fetch('/effect-keys', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ groups })
-                });
+                await applyLighting(() => postJson('/effect-keys', { groups }));
             } catch (e) { }
         }
 
@@ -2021,7 +2066,7 @@
             if (layer && !activeModifiers.has(layer)) {
                 activeModifiers.add(layer);
                 applyAppLayer(p, layer);
-                if (livePreview) previewHW(buildFullHWState(null, null));
+                applyStaticState(buildFullHWState(null, null));
             }
         });
 
@@ -2038,7 +2083,7 @@
                 // Restore base or whatever modifier is still held
                 const remaining = [...activeModifiers];
                 applyAppLayer(p, remaining.length > 0 ? remaining[0] : 'base');
-                if (livePreview) previewHW(buildFullHWState(null, null));
+                applyStaticState(buildFullHWState(null, null));
             }
         });
 
@@ -2190,6 +2235,7 @@
                 document.getElementById('keyboard').textContent = e.message;
             });
         window.addEventListener('resize', fitKeyboard);
+        document.getElementById('keyboard').addEventListener('mouseleave', endHoverPreview);
         refreshStatus();
         refreshSysStatus();
         setInterval(refreshSysStatus, 5000);

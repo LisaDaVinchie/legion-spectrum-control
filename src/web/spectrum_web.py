@@ -144,7 +144,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 def make_handler(backend: SpectrumBackend) -> type[Handler]:
-    """A Handler class bound to backend (HTTPServer instantiates it per request)."""
+    """A Handler class bound to backend (the server instantiates it per request)."""
     return type('BoundHandler', (Handler,), {'backend': backend})
 
 
@@ -164,8 +164,12 @@ def parse_args(argv=None) -> argparse.Namespace:
 
 
 def make_server(host: str, port: int, backend: SpectrumBackend) -> http.server.HTTPServer:
-    """An HTTP server for the web UI on backend; port 0 picks a free port."""
-    return http.server.HTTPServer((host, port), make_handler(backend))
+    """An HTTP server for the web UI on backend; port 0 picks a free port.
+
+    One thread per connection: a browser may open a connection and leave it
+    idle, which would block every other request on a single-threaded server.
+    """
+    return http.server.ThreadingHTTPServer((host, port), make_handler(backend))
 
 
 def main(argv=None):

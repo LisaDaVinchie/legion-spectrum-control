@@ -237,3 +237,8 @@
 - The "spectrum-daemon is not available" hint now names the package first:
   running `packaging/install.sh` over an installed package would leave a unit
   in `/etc` that overrides the packaged one.
+- Quick presets were lost after a while: moving the pointer over the drawn
+  keyboard sent a live preview over them, and leaving it sent an empty state.
+  Hover preview is now a checkbox, off by default, and the lighting applied
+  last is sent again when the pointer leaves the keyboard. The web server is
+  a `ThreadingHTTPServer`, since one idle connection blocked every request.
