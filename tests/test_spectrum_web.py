@@ -157,6 +157,14 @@ def test_post_api_expected_errors_answer_ok_false(server, error):
         200, {"ok": False, "output": str(error)})
 
 
+def test_post_api_reports_the_effects_a_command_set(server):
+    url, _ = server
+    _, data = _request(url + "/api", {"cmd": "multi keyboard:rain:cyan"})
+    assert data["ok"] is True
+    assert [(e["zone"], e["effect"], e["colors"]) for e in data["effects"]] == [
+        ("keyboard", "rain", [[0, 255, 255]])]
+
+
 def test_post_api_rejects_unknown_commands(server):
     url, backend = server
     status, data = _request(url + "/api", {"cmd": "rm -rf /"})

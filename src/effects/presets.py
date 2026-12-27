@@ -16,6 +16,31 @@ WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
 DEFAULT_BRIGHTNESS = 3
 
+# What each preset puts on every zone: (zone, effect, colors, speed, direction, clockwise).
+# 'off' is absent: it only turns the brightness down.
+PRESET_SPECS = {
+    'white': [
+        (ZONE_KEYBOARD, 'static', [WHITE], 0, 0, 0),
+        (ZONE_PERIMETER, 'static', [BLACK], 0, 0, 0),
+        (ZONE_LOGO, 'static', [BLACK], 0, 0, 0),
+    ],
+    'rgb': [
+        (ZONE_KEYBOARD, 'rainbow-wave', [], 2, 4, 0),
+        (ZONE_PERIMETER, 'rainbow-wave', [], 2, 4, 0),
+        (ZONE_LOGO, 'color-pulse', [(128, 0, 255), (0, 128, 255)], 2, 0, 0),
+    ],
+    'stealth': [
+        (ZONE_KEYBOARD, 'static', [BLACK], 0, 0, 0),
+        (ZONE_PERIMETER, 'static', [BLACK], 0, 0, 0),
+        (ZONE_LOGO, 'static', [BLACK], 0, 0, 0),
+    ],
+    'on': [
+        (ZONE_KEYBOARD, 'static', [WHITE], 0, 0, 0),
+        (ZONE_PERIMETER, 'static', [WHITE], 0, 0, 0),
+        (ZONE_LOGO, 'static', [WHITE], 0, 0, 0),
+    ],
+}
+
 
 def _apply(dev, model, specs):
     """Send the zone specs whose zone the model has."""
@@ -35,22 +60,14 @@ def _ensure_visible(dev):
 
 def white(dev, model) -> str:
     """White keyboard, every other zone off."""
-    _apply(dev, model, [
-        (ZONE_KEYBOARD, 'static', [WHITE], 0, 0, 0),
-        (ZONE_PERIMETER, 'static', [BLACK], 0, 0, 0),
-        (ZONE_LOGO, 'static', [BLACK], 0, 0, 0),
-    ])
+    _apply(dev, model, PRESET_SPECS['white'])
     _ensure_visible(dev)
     return "White keyboard, other zones off"
 
 
 def rgb(dev, model) -> str:
     """Rainbow wave on keyboard and perimeter, pulsing logo."""
-    _apply(dev, model, [
-        (ZONE_KEYBOARD, 'rainbow-wave', [], 2, 4, 0),
-        (ZONE_PERIMETER, 'rainbow-wave', [], 2, 4, 0),
-        (ZONE_LOGO, 'color-pulse', [(128, 0, 255), (0, 128, 255)], 2, 0, 0),
-    ])
+    _apply(dev, model, PRESET_SPECS['rgb'])
     _set_logo(dev, model, True)
     _ensure_visible(dev)
     return "Rainbow wave on all zones"
@@ -58,11 +75,7 @@ def rgb(dev, model) -> str:
 
 def stealth(dev, model) -> str:
     """Every zone black, brightness 0, logo off."""
-    _apply(dev, model, [
-        (ZONE_KEYBOARD, 'static', [BLACK], 0, 0, 0),
-        (ZONE_PERIMETER, 'static', [BLACK], 0, 0, 0),
-        (ZONE_LOGO, 'static', [BLACK], 0, 0, 0),
-    ])
+    _apply(dev, model, PRESET_SPECS['stealth'])
     set_brightness(dev, 0)
     _set_logo(dev, model, False)
     return "All lights off"
@@ -70,11 +83,7 @@ def stealth(dev, model) -> str:
 
 def lights_on(dev, model) -> str:
     """Every zone white at full brightness."""
-    _apply(dev, model, [
-        (ZONE_KEYBOARD, 'static', [WHITE], 0, 0, 0),
-        (ZONE_PERIMETER, 'static', [WHITE], 0, 0, 0),
-        (ZONE_LOGO, 'static', [WHITE], 0, 0, 0),
-    ])
+    _apply(dev, model, PRESET_SPECS['on'])
     set_brightness(dev, 9)
     _set_logo(dev, model, True)
     return "All lights on: full white, max brightness"

@@ -255,3 +255,11 @@
   that light (`GLOW` holds its shape, fitted by eye) on a coarse canvas and
   shows it in a rim around each key and in the legends. A numbered bar per
   zone gives its exact color. About 16 ms per redraw, one per frame at most.
+- The drawing shows quick presets and other effects too, animated at 15 fps
+  while it is visible (a still frame with reduced motion). `POST /api`
+  answers with the effects the command set (`utils/commands/lighting.py`);
+  the quick presets' zones moved into the table `effects.presets.PRESET_SPECS`,
+  so the page has no copy of them. The looks are approximations: the firmware
+  reports nothing back. Painting returns the drawing to the painted colors.
+  The rims around the keys are now a fixed mask over a small light canvas,
+  which cut a frame's script time from about 10 ms to 1.5 ms.

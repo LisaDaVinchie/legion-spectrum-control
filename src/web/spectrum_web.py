@@ -17,7 +17,9 @@ from pathlib import Path
 
 from models.registry import UnknownModelError
 from utils.backend import RGB, DeviceNotFoundError, SpectrumBackend
-from utils.commands import BACKENDS, create_backend, resolve_backend_kind, run_command
+from utils.commands import (
+    BACKENDS, create_backend, lighting_of, resolve_backend_kind, run_command,
+)
 
 PORT = 5555
 DEFAULT_HOST = '127.0.0.1'
@@ -136,7 +138,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         # A rejected command or a missing device is an answer for the page
         # (ok: false); anything else is a server error, still as JSON.
         try:
-            self._send_json({'ok': True, 'output': run_command(self.backend, body.get('cmd', ''))})
+            command = body.get('cmd', '')
+            answer = {'ok': True, 'output': run_command(self.backend, command)}
+            effects = lighting_of(command)
+            if effects is not None:
+                answer['effects'] = effects  # for the page's drawing
+            self._send_json(answer)
         except (ValueError, DeviceNotFoundError, UnknownModelError, OSError) as e:
             self._send_json({'ok': False, 'output': str(e)})
         except Exception as e:  # pylint: disable=broad-exception-caught

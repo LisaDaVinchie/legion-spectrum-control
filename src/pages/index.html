@@ -878,6 +878,9 @@
         // Re-sends the lighting last applied on purpose; null until there is one.
         let restoreLighting = null;
 
+        // Counts lighting changes, so a slow answer cannot draw over a newer one.
+        let lightingTurn = 0;
+
         function postJson(url, body) {
             return fetch(url, {
                 method: 'POST',
@@ -889,17 +892,22 @@
         // Make send() the lighting to return to after a hover preview, and run it.
         async function applyLighting(send) {
             restoreLighting = send;
+            lightingTurn++;
+            showPainted();
             await cancelPreview();
             return send();
         }
 
         async function run(cmdStr) {
             const cmd = forModel(cmdStr);
+            let turn = lightingTurn;
             if (!NOT_LIGHTING.includes(cmd.split(' ')[0])) {
+                turn = ++lightingTurn;
                 restoreLighting = () => postJson(API, { cmd });
                 await cancelPreview();
             }
-            await api(cmd);
+            const d = await api(cmd);
+            if (d && d.ok && d.effects && turn === lightingTurn) showEffects(d.effects);
             refreshStatus();
         }
 
@@ -1165,6 +1173,8 @@
         // Light exactly these keys, and return to them after a hover preview.
         function applyStaticState(state) {
             restoreLighting = () => postJson('/preview', { keys: state });
+            lightingTurn++;
+            showPainted();
             previewHW(state);
         }
 
@@ -1336,23 +1346,27 @@
         const hexToRgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
         const cssRgb = rgb => `rgb(${rgb.map(Math.round).join(',')})`;
 
-        // The light at (x, y), in keys from the top left: the painted zones' mix.
-        function zoneLightAt(board, x, y) {
-            const back = 1 - y / board.rows;
+        // How much of each zone's color reaches (x, y), in keys from the top left.
+        function zoneWeights({ zones, rows }, x, y) {
+            const back = 1 - y / rows;
             const spread = GLOW.spreadFront + (GLOW.spreadBack - GLOW.spreadFront) * back;
-            const mix = [0, 0, 0];
-            let total = 0;
-            for (const zone of board.zones) {
-                const d = (x - zone.centre) / spread;
-                const weight = Math.exp(-d * d / 2);
-                total += weight;
-                const rgb = zoneColors[zone.code];
-                if (rgb) for (let i = 0; i < 3; i++) mix[i] += weight * rgb[i];
+            const weights = zones.map(zone => Math.exp(-(((x - zone.centre) / spread) ** 2) / 2));
+            const level = GLOW.gain * (1 - GLOW.dimBack * back) / weights.reduce((a, b) => a + b);
+            return weights.map(w => w * level);
+        }
+
+        // The zones' colors mixed by weights[at...]. The channels are scaled together
+        // when one is too bright, so the color keeps its hue.
+        function mixZones(colors, weights, at = 0) {
+            let r = 0, g = 0, b = 0;
+            for (let z = 0; z < colors.length; z++) {
+                const rgb = colors[z];
+                if (!rgb) continue;
+                const w = weights[at + z];
+                r += w * rgb[0]; g += w * rgb[1]; b += w * rgb[2];
             }
-            const level = GLOW.gain * (1 - GLOW.dimBack * back) / total;
-            // Scale the channels together, so a bright color keeps its hue.
-            const limit = Math.min(level, 255 / Math.max(...mix, 1e-6));
-            return mix.map(v => v * limit);
+            const limit = Math.min(1, 255 / Math.max(r, g, b, 1));
+            return [r * limit, g * limit, b * limit];
         }
 
         function buildZonedKeyboard(backdrop) {
@@ -1361,11 +1375,18 @@
             const wrap = document.createElement('div');
             wrap.style.cssText = `position:relative;width:${cols * U}px;height:${rows * V + ZONE_BAND}px;`;
 
-            const glow = document.createElement('canvas');
-            glow.width = Math.round(cols * U * GLOW.scale);
-            glow.height = Math.round(rows * V * GLOW.scale);
-            glow.style.cssText = `position:absolute;left:0;top:0;width:${cols * U}px;height:${rows * V}px;filter:blur(0.6px);`;
-            wrap.appendChild(glow);
+            // Two layers: the light, small and stretched, and the chassis over it, with
+            // holes that let the light through around the keys. Only the first is redrawn.
+            const light = document.createElement('canvas');
+            light.width = Math.round(cols * GLOW.cellsPerKey);
+            light.height = Math.round(rows * GLOW.cellsPerKey);
+            const chassis = document.createElement('canvas');
+            chassis.width = Math.round(cols * U * GLOW.scale);
+            chassis.height = Math.round(rows * V * GLOW.scale);
+            for (const layer of [light, chassis]) {
+                layer.style.cssText = `position:absolute;left:0;top:0;width:${cols * U}px;height:${rows * V}px;`;
+                wrap.appendChild(layer);
+            }
 
             const keys = backdrop.keys.map(k => {
                 const x = (k.col - 1) / backdrop.unit, w = k.col_span / backdrop.unit;
@@ -1395,7 +1416,8 @@
                 wrap.appendChild(bar);
                 return { code, bar, centre: (col - 1 + colSpan / 2) / GRID_COLS * cols };
             });
-            zoneBoard = { glow, keys, zones, cols, rows };
+            drawChassis(chassis, keys, cols, rows);
+            zoneBoard = makeZoneBoard({ light, keys, zones, cols, rows });
             zoneColors = {};
 
             const over = document.createElement('div');
@@ -1422,37 +1444,53 @@
             return wrap;
         }
 
-        // Paint the light around the keys, their legends and the zone bars.
-        function drawZones() {
-            const { glow, keys, zones, cols, rows } = zoneBoard;
-            const light = document.createElement('canvas');
-            light.width = Math.round(cols * GLOW.cellsPerKey);
-            light.height = Math.round(rows * GLOW.cellsPerKey);
-            const lightCtx = light.getContext('2d');
-            const image = lightCtx.createImageData(light.width, light.height);
-            for (let j = 0, at = 0; j < light.height; j++) {
-                for (let i = 0; i < light.width; i++, at += 4) {
-                    const rgb = zoneLightAt(zoneBoard, (i + 0.5) / GLOW.cellsPerKey, (j + 0.5) / GLOW.cellsPerKey);
-                    image.data.set([...rgb, 255], at);
+        // The chassis: opaque, with a soft-edged hole around each key.
+        function drawChassis(canvas, keys, cols, rows) {
+            const ctx = canvas.getContext('2d');
+            const U = canvas.width / cols, V = canvas.height / rows, inset = 1.5 * GLOW.scale;
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.globalCompositeOperation = 'destination-out';
+            // A wider, faint pass first softens the edge of the hole.
+            for (const [grow, alpha] of [[GLOW.scale, 0.35], [0, 1]]) {
+                ctx.globalAlpha = alpha;
+                ctx.beginPath();
+                for (const k of keys) {
+                    const edge = inset - grow;
+                    ctx.roundRect(k.x * U + edge, k.y * V + edge, k.w * U - 2 * edge, k.h * V - 2 * edge, 7 * GLOW.scale);
+                }
+                ctx.fill();
+            }
+        }
+
+        // Add what drawZones() needs and colors do not change, computed once.
+        function makeZoneBoard(board) {
+            const { light, keys } = board;
+            const weights = [];
+            for (let j = 0; j < light.height; j++) {
+                for (let i = 0; i < light.width; i++) {
+                    weights.push(...zoneWeights(board, (i + 0.5) / GLOW.cellsPerKey, (j + 0.5) / GLOW.cellsPerKey));
                 }
             }
-            lightCtx.putImageData(image, 0, 0);
+            for (const k of keys) k.weights = zoneWeights(board, k.x + k.w / 2, k.y + k.h / 2);
+            const ctx = light.getContext('2d');
+            const image = ctx.createImageData(light.width, light.height);
+            return { ...board, ctx, image, weights: Float32Array.from(weights) };
+        }
 
-            // The light shows only in a rim around each key, not on the bare chassis.
-            const ctx = glow.getContext('2d');
-            const U = glow.width / cols, V = glow.height / rows, inset = GLOW.scale;
-            ctx.clearRect(0, 0, glow.width, glow.height);
-            ctx.save();
-            ctx.beginPath();
-            for (const k of keys) {
-                ctx.roundRect(k.x * U + inset, k.y * V + inset, k.w * U - 2 * inset, k.h * V - 2 * inset, 7 * GLOW.scale);
+        // Paint the light around the keys, their legends and the zone bars.
+        function drawZones() {
+            const { keys, zones, ctx, image, weights } = zoneBoard;
+            const colors = zones.map(zone => zoneColors[zone.code]);
+            const data = image.data;
+            for (let at = 0, w = 0; at < data.length; at += 4, w += zones.length) {
+                const rgb = mixZones(colors, weights, w);
+                data[at] = rgb[0]; data[at + 1] = rgb[1]; data[at + 2] = rgb[2]; data[at + 3] = 255;
             }
-            ctx.clip();
-            ctx.drawImage(light, 0, 0, glow.width, glow.height);
-            ctx.restore();
+            ctx.putImageData(image, 0, 0);
 
             for (const k of keys) {
-                const rgb = zoneLightAt(zoneBoard, k.x + k.w / 2, k.y + k.h / 2);
+                const rgb = mixZones(colors, k.weights);
                 const level = Math.max(...rgb) / 255;
                 k.cap.style.color = cssRgb(rgb.map(v => Math.min(255, 95 * (1 - level) + v * 1.1)));
                 k.cap.style.textShadow = level > 0.25 ? `0 0 6px ${cssRgb(rgb)}` : 'none';
@@ -1462,13 +1500,176 @@
             }
         }
 
-        // Set a zone's color (null: unpainted); many changes in a row share one redraw.
-        function setZoneColor(code, hex) {
-            if (hex) zoneColors[code] = hexToRgb(hex);
+        // Set a zone's [r, g, b] (null: unpainted); many changes in a row share one redraw.
+        function setZoneColor(code, rgb) {
+            if (rgb) zoneColors[code] = rgb;
             else delete zoneColors[code];
             if (zoneDrawQueued) return;
             zoneDrawQueued = true;
             requestAnimationFrame(() => { zoneDrawQueued = false; drawZones(); });
+        }
+
+        // ---------------------------------------------------------------------
+        // Effects on the drawing. The firmware runs the real ones and reports
+        // nothing back, so these are look-alikes, not in step with the keyboard;
+        // 'type' and 'ripple' react to made-up key presses.
+        // ---------------------------------------------------------------------
+        const EFFECT_FPS = 15;
+        const SPEED_RATE = [1, 0.5, 1, 1.8];             // per protocol speed 0-3
+        const DIRECTION = { up: 1, down: 2, left: 4 };   // protocol values; the rest go right
+        const COUNTER_CLOCKWISE = 2;
+        const KEYBOARD_ASPECT = 2.6;                     // width / height, to keep ripples round
+        const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+        let shownLayers = null;     // effects on the drawing; null when it shows the painted colors
+        let effectTimer = null;
+        let keyboardInView = true;
+
+        const dim = (rgb, level) => rgb.map(v => v * level);
+        const wrap01 = v => v - Math.floor(v);
+
+        function hueRgb(hue) {
+            return [5, 3, 1].map(n => {
+                const k = (n + wrap01(hue) * 6) % 6;
+                return 255 * (1 - Math.max(0, Math.min(1, k, 4 - k)));
+            });
+        }
+
+        // The color at position p of the layer's colors, blended in a loop; no colors: the rainbow.
+        function loopColor(colors, p) {
+            if (!colors.length) return hueRgb(p);
+            const at = wrap01(p) * colors.length, i = Math.floor(at), next = colors[(i + 1) % colors.length];
+            return colors[i].map((v, c) => v + (next[c] - v) * (at - i));
+        }
+
+        // Where a led is along the way a wave travels.
+        function wavePosition({ direction }, led) {
+            if (direction === DIRECTION.up) return led.y;
+            if (direction === DIRECTION.down) return -led.y;
+            return direction === DIRECTION.left ? led.x : -led.x;
+        }
+
+        // Keep the recent sparks (drops, key presses) of a layer, adding perSecond on average.
+        function updateSparks(layer, t, perSecond, life) {
+            layer.sparks = (layer.sparks || []).filter(s => t - s.start < life);
+            const chance = perSecond * Math.min(0.5, t - (layer.lastTime ?? t));
+            layer.lastTime = t;
+            if (layer.leds.length && (!layer.sparks.length || Math.random() < chance)) {
+                const { colors } = layer;
+                layer.sparks.push({
+                    led: layer.leds[Math.floor(Math.random() * layer.leds.length)], start: t,
+                    rgb: colors.length ? colors[Math.floor(Math.random() * colors.length)] : hueRgb(Math.random()),
+                });
+            }
+        }
+
+        const brightest = colors => colors.reduce((a, b) => Math.max(...b) > Math.max(...a) ? b : a, [0, 0, 0]);
+
+        // Leds that light up one at a time and fade.
+        const fadingLeds = (perSecond, life) => ({
+            update: (layer, t) => updateSparks(layer, t, perSecond, life),
+            color: (layer, led, t) => brightest(layer.sparks.filter(s => s.led === led)
+                .map(s => dim(s.rgb, 1 - (t - s.start) / life))),
+        });
+
+        // Effect name -> its color on a led at time t (seconds, scaled by the speed).
+        const EFFECT_LOOKS = {
+            'static': { still: true, color: ({ colors }) => colors[0] || [255, 255, 255] },
+            'rainbow-wave': { color: (layer, led, t) => hueRgb(wavePosition(layer, led) + t / 4) },
+            'screw-rainbow': {
+                color: ({ clockwise }, led, t) => {
+                    const turn = Math.atan2(led.y - 0.5, (led.x - 0.5) * KEYBOARD_ASPECT) / (2 * Math.PI);
+                    return hueRgb(turn + (clockwise === COUNTER_CLOCKWISE ? t : -t) / 4);
+                },
+            },
+            'color-change': { color: ({ colors }, _led, t) => loopColor(colors, t / 8) },
+            'color-pulse': {
+                color: ({ colors }, _led, t) => {
+                    const beat = Math.floor(t / 3);
+                    const rgb = colors.length ? colors[beat % colors.length] : hueRgb(beat * 0.38);
+                    return dim(rgb, Math.sin(Math.PI * wrap01(t / 3)) ** 2);
+                },
+            },
+            'color-wave': {
+                color: (layer, led, t) => {
+                    const colors = layer.colors.length === 1 ? [layer.colors[0], [0, 0, 0]] : layer.colors;
+                    return loopColor(colors, wavePosition(layer, led) + t / 4);
+                },
+            },
+            'smooth': { color: (_layer, _led, t) => hueRgb(t / 8) },
+            'rain': fadingLeds(9, 1.2),
+            'type': fadingLeds(4, 1),
+            'ripple': {
+                update: (layer, t) => updateSparks(layer, t, 0.8, 1.5),
+                color: (layer, led, t) => brightest(layer.sparks.map(s => {
+                    const age = t - s.start;
+                    const far = Math.hypot(led.x - s.led.x, (led.y - s.led.y) / KEYBOARD_ASPECT);
+                    return dim(s.rgb, Math.exp(-(((far - age * 0.5) / 0.06) ** 2)) * (1 - age / 1.5));
+                })),
+            },
+        };
+
+        // Show the effects a command set: [{zone, effect, colors, speed, direction, clockwise}].
+        function showEffects(effects) {
+            if (!MODEL) return;
+            stopEffects();
+            const board = document.getElementById('keyboard').getBoundingClientRect();
+            const zoneOf = new Map(MODEL.keys.map(k => [k.code, k.zone]));
+            const leds = [...document.querySelectorAll('.kb-key')].map(el => {
+                const box = el.getBoundingClientRect();
+                return {
+                    el, zone: zoneOf.get(parseInt(el.dataset.code)),
+                    x: (box.left + box.width / 2 - board.left) / board.width,
+                    y: (box.top + box.height / 2 - board.top) / board.height,
+                };
+            });
+            shownLayers = effects.map(e => ({
+                ...e, look: EFFECT_LOOKS[e.effect] || EFFECT_LOOKS['static'],
+                leds: leds.filter(led => led.zone === e.zone),
+            }));
+            const lit = new Set(shownLayers.flatMap(layer => layer.leds));
+            leds.filter(led => !lit.has(led)).forEach(led => showLed(led.el, [0, 0, 0]));
+            drawEffects();
+            if (!calmMotion.matches && shownLayers.some(layer => !layer.look.still)) {
+                effectTimer = setInterval(() => {
+                    if (!document.hidden && keyboardInView) drawEffects();
+                }, 1000 / EFFECT_FPS);
+            }
+        }
+
+        function drawEffects() {
+            const now = performance.now() / 1000;
+            for (const layer of shownLayers) {
+                const t = now * (SPEED_RATE[layer.speed] || 1);
+                if (layer.look.update) layer.look.update(layer, t);
+                for (const led of layer.leds) showLed(led.el, layer.look.color(layer, led, t));
+            }
+        }
+
+        function showLed(el, rgb) {
+            if (el.classList.contains('zone-strip')) {
+                setZoneColor(parseInt(el.dataset.code), Math.max(...rgb) >= 1 ? rgb : null);
+            } else {
+                applyKeyColor(el, '#' + rgb.map(v => Math.round(v).toString(16).padStart(2, '0')).join(''));
+            }
+        }
+
+        function stopEffects() {
+            clearInterval(effectTimer);
+            effectTimer = null;
+            shownLayers = null;
+        }
+
+        // Back from an effect to the colors painted on the drawing.
+        function showPainted() {
+            if (!shownLayers) return;
+            stopEffects();
+            for (const el of document.querySelectorAll('.kb-key')) {
+                const { outline } = el.style;   // the selection mark, which a reset clears
+                const color = keyColors[parseInt(el.dataset.code)];
+                if (color) applyKeyColor(el, color);
+                else resetKeyEl(el);
+                el.style.outline = outline;
+            }
         }
 
         // Back to the unpainted look (keys and zone tiles alike).
@@ -1507,7 +1708,7 @@
         }
 
         function applyKeyColor(keyEl, hex) {
-            if (keyEl.classList.contains('zone-strip')) { setZoneColor(parseInt(keyEl.dataset.code), hex); return; }
+            if (keyEl.classList.contains('zone-strip')) { setZoneColor(parseInt(keyEl.dataset.code), hexToRgb(hex)); return; }
             keyEl.style.background = hex;
             keyEl.style.borderColor = hex;
             // Glow effect
@@ -1580,7 +1781,10 @@
 
         // Send all applied groups to hardware
         async function sendAllGroups() {
-            if (appliedGroups.length === 0) return;
+            if (appliedGroups.length === 0) {
+                if (shownLayers) drawEffects();   // nothing sent: the effect is still on
+                return;
+            }
             const groups = appliedGroups.map(g => ({
                 effect: g.effect, speed: g.speed, colors: g.colors,
                 keys: g.keys.map(c => '0x' + c.toString(16).padStart(4, '0')),
@@ -2323,6 +2527,8 @@
                 document.getElementById('keyboard').textContent = e.message;
             });
         window.addEventListener('resize', fitKeyboard);
+        new IntersectionObserver(entries => { keyboardInView = entries.at(-1).isIntersecting; })
+            .observe(document.getElementById('kb-stage'));
         document.getElementById('keyboard').addEventListener('mouseleave', endHoverPreview);
         refreshStatus();
         refreshSysStatus();
