@@ -5,6 +5,7 @@ import re
 
 import pytest
 
+from effects.builder import DIRECTIONS
 from effects.presets import PRESET_SPECS, PRESETS
 from utils.commands import lighting_of
 from web.spectrum_web import HTML_PATH
@@ -44,3 +45,10 @@ def test_the_page_can_draw_every_effect_it_offers():
     used = {effect for specs in PRESET_SPECS.values() for _zone, effect, *_ in specs}
     looks = PAGE[PAGE.index("const EFFECT_LOOKS"):PAGE.index("function showEffects")]
     assert offered | used <= set(re.findall(r"^ {12}'([a-z-]+)':", looks, re.M))
+
+
+def test_the_page_uses_the_protocol_directions():
+    values = re.search(r"const DIRECTION = \{([^}]+)\}", PAGE)[1]
+    drawn = {name: int(value) for name, value in re.findall(r"(\w+): (\d)", values)}
+    # The page draws every other value, 0 included, as moving right.
+    assert drawn == {name: value for name, value in DIRECTIONS.items() if name != "right"}

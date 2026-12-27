@@ -1516,7 +1516,7 @@
         // ---------------------------------------------------------------------
         const EFFECT_FPS = 15;
         const SPEED_RATE = [1, 0.5, 1, 1.8];             // per protocol speed 0-3
-        const DIRECTION = { up: 1, down: 2, left: 4 };   // protocol values; the rest go right
+        const DIRECTION = { up: 1, down: 2, left: 3 };   // protocol values; the rest go right
         const COUNTER_CLOCKWISE = 2;
         const KEYBOARD_ASPECT = 2.6;                     // width / height, to keep ripples round
         const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -2483,6 +2483,26 @@
                 .concat(p.accentKeys || []);
         }
 
+        // The effects a button starts, from its onclick; empty for other buttons.
+        function effectsOfButton(btn) {
+            const code = btn.getAttribute('onclick') || '';
+            const picked = code.match(/^selectEffect\('([^']+)'\)/);
+            if (picked) return [EFFECT_MAP[picked[1]]];
+            const multi = code.match(/^run\('multi ([^']+)'\)/);
+            return multi ? multi[1].split(' ').map(spec => spec.split(':')[1]) : [];
+        }
+
+        // Remove the effects the keyboard's firmware cannot run from lists and buttons.
+        function hideUnsupportedEffects() {
+            const unsupported = new Set(MODEL.unsupported_effects);
+            for (const option of document.querySelectorAll('select option')) {
+                if (unsupported.has(option.value)) option.remove();
+            }
+            for (const btn of document.querySelectorAll('button[onclick]')) {
+                if (effectsOfButton(btn).some(e => unsupported.has(e))) btn.style.display = 'none';
+            }
+        }
+
         // Show only the controls the detected model can use.
         function applyModelToPage() {
             document.getElementById('model-name').textContent = '— ' + MODEL.display_name;
@@ -2490,6 +2510,7 @@
             document.querySelectorAll('[data-requires-zone]').forEach(el => {
                 if (!hasZone(el.dataset.requiresZone)) el.style.display = 'none';
             });
+            hideUnsupportedEffects();
 
             const chips = document.getElementById('zone-select');
             chips.innerHTML = '';

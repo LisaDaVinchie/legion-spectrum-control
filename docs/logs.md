@@ -263,3 +263,13 @@
   reports nothing back. Painting returns the drawing to the painted colors.
   The rims around the keys are now a fixed mask over a small light canvas,
   which cut a frame's script time from about 10 ms to 1.5 ms.
+- Effects on the real 24-zone keyboard: Lava Keys lit one zone at a time
+  because waves without `--dir` were sent with direction 0. `build_effect()`
+  now sends "right" for them. The left and right values were swapped (4 moves
+  left to right): checked on the laptop, and the same in Lenovo Legion Toolkit.
+- Type Glow left the 24-zone keyboard black and Cyan Rain lit only its right
+  side. Lenovo Legion Toolkit hides Type, Rain and Ripple on these keyboards,
+  so `KeyboardModel.unsupported_effects` now lists them: the page does not
+  offer them there, and `multi` and `preset` refuse them. Ripple itself was
+  not tried. Imitating them by resending colors was rejected, since each
+  write may wear the controller's flash.

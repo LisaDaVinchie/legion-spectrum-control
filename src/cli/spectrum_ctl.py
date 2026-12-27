@@ -55,6 +55,7 @@ PRESETS (apply to zones):
 
   Effects: static, rainbow-wave, screw-rainbow, color-change, color-pulse,
            color-wave, smooth, rain, ripple, type
+           (24-zone keyboards cannot run rain, ripple and type)
   Zones:   keyboard, perimeter, logo, all (default: all)
   Colors:  white, red, green, blue, cyan, magenta, yellow, orange, purple,
            pink, off, #RRGGBB, or R,G,B

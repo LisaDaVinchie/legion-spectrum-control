@@ -29,6 +29,7 @@ def model_payload(model: KeyboardModel) -> dict:
         'grid_rows': model.grid_rows,
         'zones': [zone for zone in model.zone_codes if zone != ZONE_ALL],
         'groups': dict(model.groups),
+        'unsupported_effects': sorted(model.unsupported_effects),
         'keys': [
             {
                 'name': k.name,

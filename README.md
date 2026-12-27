@@ -58,7 +58,7 @@ Features (availability depends on the model):
 - **Per-key RGB** (Pro 7) or **24-zone RGB** (Legion 5) — set every key or zone to a different color
 - **28 perimeter accent LEDs** (Pro 7) — rear, side, and front chassis edges
 - **Lid LEGION logo** (Pro 7) — independent on/off and color
-- **12 built-in effects** — static, rainbow-wave, color-pulse, rain, ripple, type-reactive, and more
+- **12 built-in effects** — static, rainbow-wave, color-pulse, rain, ripple, type-reactive, and more; the 24-zone model cannot run rain, ripple and type
 - **Multi-zone** — different effects on keyboard, perimeter, and logo simultaneously
 - **Key groups** — named groups per model: WASD, arrows, numpad, F-keys (Pro 7); arrows, numpad (Legion 5)
 - **Named colors + hex + RGB** — `red`, `#FF8800`, `255,128,0`
@@ -387,7 +387,8 @@ The web UI runs on `http://localhost:5555`, adapts its layout to the window widt
 - **Custom Effect**: pick effect, zones, colors, and speed
 - **Hardware Monitor**: live fan speeds, temps, and platform profile from the `legion-laptop` kernel module
 - **Multi-Zone Builder**: independent effect/color per zone
-- **Effects on the drawing**: on both models, quick presets, custom and multi-zone effects animate on the keyboard drawing. These are look-alikes, not in step with the keyboard, because the firmware reports nothing back; Type and Ripple react to made-up key presses, and the drawing is dark on page load since the current effect is unknown
+- **Model limits**: on the 24-zone model the page hides the Rain, Ripple and Type effects and the buttons that start them
+- **Effects on the drawing**: on both models, quick presets, custom and multi-zone effects animate on the keyboard drawing. These are look-alikes, not in step with the keyboard, because the firmware reports nothing back; Type and Ripple (Pro 7) react to made-up key presses, and the drawing is dark on page load since the current effect is unknown
 - **Preview on hover**: a checkbox by the paint controls, off by default, that lights the key under the pointer on the laptop; the last applied lighting returns when the pointer leaves the keyboard
 
 Options of `spectrum-web`:
@@ -446,6 +447,7 @@ PRESETS (apply to zones):
 
   Effects: static, rainbow-wave, screw-rainbow, color-change, color-pulse,
            color-wave, smooth, rain, ripple, type
+           (24-zone keyboards cannot run rain, ripple and type)
   Zones:   keyboard, perimeter, logo, all (Pro 7); keyboard, all (Legion 5)
   Colors:  white, red, green, blue, cyan, magenta, yellow, orange, purple,
            pink, off, #RRGGBB, or R,G,B
@@ -465,6 +467,8 @@ KEY GROUPS (run `keymap` for the detected model's):
   Pro 7:     wasd, arrows, numpad, fkeys
   Legion 5:  arrows (zones 16-18), numpad (zones are named 0..23)
 ```
+
+The waves (`rainbow-wave`, `color-wave`) run left to right unless `--dir` is given. On the 24-zone model, `preset` and `multi` refuse `rain`, `ripple` and `type` with an error before writing anything.
 
 ### Linux driver setup (Gen 10)
 

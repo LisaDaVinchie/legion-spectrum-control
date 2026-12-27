@@ -106,6 +106,11 @@ _GROUPS = {
     'numpad': ['20', '21', '22', '23'],
 }
 
+# Effects that need single keys. On the author's laptop 'type' leaves the
+# keyboard black and 'rain' lights only its right side; Lenovo Legion Toolkit
+# (LenovoLegionToolkit-Team fork) hides these three on 24-zone keyboards.
+_UNSUPPORTED_EFFECTS = frozenset({'rain', 'ripple', 'type'})
+
 MODEL = KeyboardModel(
     pid='C195',
     display_name='Legion 5 Gen 10 15IRX10',
@@ -114,4 +119,5 @@ MODEL = KeyboardModel(
     grid_cols=len(_KEYBOARD_KEYS),
     grid_rows=1,
     backdrop=BACKDROP,
+    unsupported_effects=_UNSUPPORTED_EFFECTS,
 )

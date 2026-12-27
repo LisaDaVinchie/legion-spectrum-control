@@ -105,6 +105,7 @@ class KeyboardModel:
     grid_cols: int = 0
     grid_rows: int = 0
     backdrop: Backdrop | None = None   # key outlines under zone tiles, if zoned
+    unsupported_effects: frozenset[str] = frozenset()  # effect names the firmware cannot run
 
     def __post_init__(self):
         names = [k.name for k in self.keys]

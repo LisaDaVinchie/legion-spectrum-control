@@ -4,8 +4,13 @@ import struct
 
 import pytest
 
-from effects.builder import build_effect
-from effects.commands import parse_color, parse_preset_args, parse_zone_spec
+from effects import commands
+from effects.builder import DIRECTIONS, build_effect
+from effects.commands import (
+    EFFECTS, EFFECTS_WITH_DIRECTION, cmd_multi, parse_color, parse_preset_args, parse_zone_spec,
+)
+from models.legion_5_15irx10 import MODEL as LEGION_5
+from models.legion_pro7_16iax10h import MODEL as PRO7
 
 
 @pytest.mark.parametrize("text, expected", [
@@ -35,6 +40,43 @@ def test_build_effect_without_colors_uses_matching_color_mode():
     # color_mode byte sits at index 11: 0x01 for animated, 0x00 for static.
     assert build_effect(1, 2, [], [0x0065])[11] == 0x01
     assert build_effect(1, 11, [], [0x0065])[11] == 0x00
+
+
+def _direction_byte(effect, **options):
+    return build_effect(1, EFFECTS[effect], [], [0x0001], **options)[9]
+
+
+@pytest.mark.parametrize("effect", sorted(EFFECTS))
+def test_only_waves_get_a_default_direction(effect):
+    # Lava Keys lit one zone at a time on the 24-zone keyboard without it.
+    expected = DIRECTIONS["right"] if effect in EFFECTS_WITH_DIRECTION else 0
+    assert _direction_byte(effect) == expected
+
+
+def test_a_given_direction_is_kept():
+    # Confirmed on a C195: 4 moves left to right.
+    assert DIRECTIONS == {"up": 1, "down": 2, "left": 3, "right": 4}
+    assert _direction_byte("color-wave", direction=DIRECTIONS["left"]) == 3
+
+
+@pytest.fixture(name="sent")
+def fixture_sent(monkeypatch):
+    """Records the effects cmd_multi sends."""
+    sent = []
+    monkeypatch.setattr(commands, "get_profile", lambda dev: 1)
+    monkeypatch.setattr(commands, "send_effects",
+                        lambda dev, profile, effects: sent.append(effects))
+    return sent
+
+
+@pytest.mark.parametrize("effect", ["rain", "ripple", "type"])
+def test_multi_rejects_effects_the_model_cannot_run(sent, effect):
+    specs = [("keyboard", effect, [], 2, 0, 0)]
+    with pytest.raises(ValueError, match=f"Legion 5 .* cannot run '{effect}'"):
+        cmd_multi(None, LEGION_5, specs)
+    assert not sent
+    cmd_multi(None, PRO7, specs)
+    assert len(sent) == 1
 
 
 def test_parse_zone_spec_defaults_and_full_form():

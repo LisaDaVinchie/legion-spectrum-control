@@ -1,4 +1,5 @@
 from effects.builder import (
+    DIRECTIONS,
     build_effect,
     send_effects,
 )
@@ -35,14 +36,6 @@ EFFECTS_WITH_DIRECTION = {'color-wave', 'rainbow-wave'}
 
 # Effects that use clockwise
 EFFECTS_WITH_CLOCKWISE = {'screw-rainbow'}
-
-# Directions
-DIRECTIONS = {
-    'up':    1,
-    'down':  2,
-    'right': 3,
-    'left':  4,
-}
 
 # ---------------------------------------------------------------------------
 # High-level commands
@@ -192,10 +185,19 @@ def cmd_preset(dev, model, name, zones, colors, *,  # pylint: disable=too-many-a
     send_effects(dev, profile, effects)
 
 
+def _check_supported(model: KeyboardModel, effect_names: list[str]) -> None:
+    """Raise ValueError if the model's firmware cannot run one of the effects."""
+    for name in effect_names:
+        if name in model.unsupported_effects:
+            raise ValueError(f"The {model.display_name} keyboard cannot run '{name}'")
+
+
 def cmd_multi(dev, model, zone_specs):
     """Apply different effects/colors to different zones at once.
     zone_specs is a list of (zone, effect_name, colors, speed, direction, clockwise).
+    Raises ValueError, before any write, for an effect the model cannot run.
     """
+    _check_supported(model, [effect_name for _zone, effect_name, *_ in zone_specs])
     profile = get_profile(dev)
     effects = []
     effect_no = 1

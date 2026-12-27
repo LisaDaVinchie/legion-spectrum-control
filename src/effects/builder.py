@@ -7,6 +7,18 @@ from utils.hid_helpers import (
 
 from utils.protocol_operations import OP_EFFECT_CHANGE
 
+# Protocol values of the direction field, by where the light moves to.
+DIRECTIONS = {
+    'up':    1,
+    'down':  2,
+    'left':  3,
+    'right': 4,
+}
+
+# rainbow-wave and color-wave. Without a direction a 24-zone keyboard lights
+# one zone at a time instead of running the wave across the keys.
+WAVE_TYPES = {2, 5}
+
 # ---------------------------------------------------------------------------
 # Effect builder
 # ---------------------------------------------------------------------------
@@ -23,7 +35,9 @@ def _build_effect_header(effect_type, speed=0, direction=0, clockwise=0, color_m
 
 def build_effect(effect_no, effect_type, colors, keycodes,
                  speed=0, direction=0, clockwise=0):
-    """Build a single effect binary blob."""
+    """Build a single effect binary blob; a wave without a direction runs to the right."""
+    if effect_type in WAVE_TYPES and not direction:
+        direction = DIRECTIONS['right']
     color_mode = 0x02 if colors else (0x01 if effect_type != 11 else 0x00)
     header = _build_effect_header(effect_type, speed, direction, clockwise, color_mode)
 

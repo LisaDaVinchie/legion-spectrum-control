@@ -28,6 +28,10 @@ def test_per_key_model_has_no_backdrop():
     assert mp.model_payload(PRO7)['backdrop'] is None
 
 
+def test_per_key_model_runs_every_effect():
+    assert mp.model_payload(PRO7)['unsupported_effects'] == []
+
+
 def test_label_defaults_to_name():
     key = Key("z1", 0x0001, ZONE_KEYBOARD, col=1, col_span=1, row=1, row_span=1)
     model = KeyboardModel(pid="X", display_name="X", keys=[key])

@@ -63,7 +63,7 @@ def test_preset_resolves_zones_with_the_backends_model(backend):
     output = run_command(backend, "preset color-wave keyboard,logo red,blue --speed 3 --dir left")
     assert output == "color-wave on keyboard,logo"
     assert backend.calls == [("apply_zone_effects", [
-        ("keyboard,logo", "color-wave", [(255, 0, 0), (0, 0, 255)], 3, 4, 0)])]
+        ("keyboard,logo", "color-wave", [(255, 0, 0), (0, 0, 255)], 3, 3, 0)])]
 
 
 def test_static_preset_defaults_to_white_on_all_zones(backend):
