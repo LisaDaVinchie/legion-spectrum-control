@@ -10,7 +10,9 @@ legion-control-linux (048d:c195, LED ids 1..24).
 LAYOUT: the zones are 24 equal-width, full-height vertical strips across
 the whole keyboard, numbered left to right, so the zone grid is 24 x 1.
 Photos of the laptop with one zone lit at a time agree with this, as do
-the other tools that draw 24-zone Legion keyboards.
+the other tools that draw 24-zone Legion keyboards. In the photos a zone
+shines from the front edge and fans out towards the function row, which is
+how the web UI draws its light.
 
 The web UI draws the physical keys under the strips (BACKDROP). Their
 positions were estimated from the same photos, of a Spanish ISO keyboard:

@@ -249,3 +249,9 @@
   fit quarter-key columns. A key shows the color of every zone crossing it,
   not only of the one under its centre. `arrows` is now zones 16-18: 17-18
   left out the left arrow.
+- 24-zone drawing: flat stripes did not look like the keyboard. The photos
+  show each zone shining from the front edge, fanning out and dimming
+  towards the function row, around dark keycaps. `drawZones()` now computes
+  that light (`GLOW` holds its shape, fitted by eye) on a coarse canvas and
+  shows it in a rim around each key and in the legends. A numbered bar per
+  zone gives its exact color. About 16 ms per redraw, one per frame at most.

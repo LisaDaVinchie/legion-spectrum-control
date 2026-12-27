@@ -1262,7 +1262,7 @@
             }
             if (PERIM_ABOVE.length) kb.appendChild(rearWrap);
 
-            // Zoned keyboards (e.g. 24-zone): key outlines under stretched zone tiles.
+            // Zoned keyboards (e.g. 24-zone): dark keys lit by the zones around them.
             if (MODEL.backdrop) {
                 kb.appendChild(buildZonedKeyboard(MODEL.backdrop));
                 return;
@@ -1316,27 +1316,87 @@
             if (natural && available) kb.style.zoom = Math.min(1, available / natural);
         }
 
-        // Zoned keyboards: the physical keys are drawn as outlines (not LEDs) and the
-        // model's zone tiles are stretched over them. Each outline is cut into one slice
-        // per zone crossing it, so a wide key shows the color of every zone that lights it.
-        let zoneSlices = {};   // zone keycode -> key slices under it
-        let zoneLabels = {};   // zone keycode -> labels of the keys whose centre is in it
+        // Zoned keyboards (e.g. 24-zone): the light, not the keys, is what a zone colors.
+        // As on the laptop, each zone shines from the front edge and fans out towards the
+        // function row, dimming on the way; the keycaps stay dark, and the light shows
+        // around them and in their legends. Clear tiles on top, one per zone, take the clicks.
+        const GLOW = {
+            spreadFront: 0.42,   // half-width of a zone's light at the front edge, in keys
+            spreadBack: 1.67,    // ... and at the function row
+            dimBack: 0.5,        // share of the brightness lost there
+            gain: 2.2,
+            cellsPerKey: 6,      // resolution the light is computed at
+            scale: 2,            // canvas pixels per CSS pixel, for sharp edges
+        };
+        const ZONE_BAND = 20;    // height of the zone numbers' band, px
+        let zoneColors = {};     // zone keycode -> [r, g, b], painted zones only
+        let zoneBoard = null;    // what drawZones() redraws, set by buildZonedKeyboard()
+        let zoneDrawQueued = false;
+
+        const hexToRgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+        const cssRgb = rgb => `rgb(${rgb.map(Math.round).join(',')})`;
+
+        // The light at (x, y), in keys from the top left: the painted zones' mix.
+        function zoneLightAt(board, x, y) {
+            const back = 1 - y / board.rows;
+            const spread = GLOW.spreadFront + (GLOW.spreadBack - GLOW.spreadFront) * back;
+            const mix = [0, 0, 0];
+            let total = 0;
+            for (const zone of board.zones) {
+                const d = (x - zone.centre) / spread;
+                const weight = Math.exp(-d * d / 2);
+                total += weight;
+                const rgb = zoneColors[zone.code];
+                if (rgb) for (let i = 0; i < 3; i++) mix[i] += weight * rgb[i];
+            }
+            const level = GLOW.gain * (1 - GLOW.dimBack * back) / total;
+            // Scale the channels together, so a bright color keeps its hue.
+            const limit = Math.min(level, 255 / Math.max(...mix, 1e-6));
+            return mix.map(v => v * limit);
+        }
 
         function buildZonedKeyboard(backdrop) {
+            const cols = backdrop.grid_cols / backdrop.unit, rows = backdrop.grid_rows / backdrop.unit;
+            const U = K + G, V = KH + G;
             const wrap = document.createElement('div');
-            // The top padding is a band for the zone numbers, clear of the keys.
-            wrap.style.cssText = 'position:relative;padding-top:20px;';
+            wrap.style.cssText = `position:relative;width:${cols * U}px;height:${rows * V + ZONE_BAND}px;`;
 
-            const back = document.createElement('div');
-            back.style.cssText = `
-        position:relative;
-        width:${backdrop.grid_cols / backdrop.unit * (K + G)}px;
-        height:${backdrop.grid_rows / backdrop.unit * (KH + G)}px;
+            const glow = document.createElement('canvas');
+            glow.width = Math.round(cols * U * GLOW.scale);
+            glow.height = Math.round(rows * V * GLOW.scale);
+            glow.style.cssText = `position:absolute;left:0;top:0;width:${cols * U}px;height:${rows * V}px;filter:blur(0.6px);`;
+            wrap.appendChild(glow);
+
+            const keys = backdrop.keys.map(k => {
+                const x = (k.col - 1) / backdrop.unit, w = k.col_span / backdrop.unit;
+                const y = (k.row - 1) / backdrop.unit, h = k.row_span / backdrop.unit;
+                const cap = document.createElement('div');
+                cap.className = 'kb-outline';
+                cap.textContent = k.label;
+                cap.style.cssText = `
+        position:absolute; left:${x * U + 3.2}px; top:${y * V + 3.2}px;
+        width:${w * U - 6.4}px; height:${h * V - 6.4}px; border-radius:5px;
+        background:linear-gradient(#1d1d1d,#141414); pointer-events:none;
+        display:flex; align-items:center; justify-content:center;
+        font-size:0.75rem; font-weight:600;
     `;
-            zoneSlices = {};
-            zoneLabels = {};
-            for (const k of backdrop.keys) back.appendChild(makeKeyOutline(k, backdrop));
-            wrap.appendChild(back);
+                wrap.appendChild(cap);
+                return { cap, x, y, w, h };
+            });
+
+            const zones = KB_KEYS.map(([label, code, col, colSpan, row, rowSpan]) => {
+                const bar = document.createElement('div');
+                bar.textContent = label;
+                bar.style.cssText = `
+        position:absolute; bottom:0; height:${ZONE_BAND - 3}px; pointer-events:none;
+        left:calc(${(col - 1) / GRID_COLS * 100}% + 2px); width:calc(${colSpan / GRID_COLS * 100}% - 4px);
+        border-top:3px solid #2a2a2a; color:#777; font-size:0.65rem; text-align:center;
+    `;
+                wrap.appendChild(bar);
+                return { code, bar, centre: (col - 1 + colSpan / 2) / GRID_COLS * cols };
+            });
+            zoneBoard = { glow, keys, zones, cols, rows };
+            zoneColors = {};
 
             const over = document.createElement('div');
             over.style.cssText = `
@@ -1345,7 +1405,7 @@
         grid-template-rows: repeat(${GRID_ROWS}, 1fr);
     `;
             for (const [label, code, col, colSpan, row, rowSpan] of KB_KEYS) {
-                const el = makeKeyEl(label, code, 1);
+                const el = makeKeyEl('', code, 1);
                 el.classList.add('zone-strip');
                 el.title = 'Zone ' + label;
                 el.style.width = '';
@@ -1353,71 +1413,62 @@
                 el.style.gridColumn = `${col} / span ${colSpan}`;
                 el.style.gridRow = `${row} / span ${rowSpan}`;
                 el.style.height = '100%';
-                el.style.alignItems = 'flex-start';
-                el.style.paddingTop = '3px';
-                el.style.fontSize = '0.65rem';
-                el.style.borderRadius = '0';
+                resetKeyEl(el);
                 if (keyColors[code]) applyKeyColor(el, keyColors[code]);
-                else resetKeyEl(el);
                 over.appendChild(el);
             }
             wrap.appendChild(over);
+            drawZones();
             return wrap;
         }
 
-        // One physical key: a slice per zone crossing it, with the label on top.
-        function makeKeyOutline(k, backdrop) {
-            const x = (k.col - 1) / backdrop.grid_cols, w = k.col_span / backdrop.grid_cols;
-            const y = (k.row - 1) / backdrop.grid_rows, h = k.row_span / backdrop.grid_rows;
-            const el = document.createElement('div');
-            el.className = 'kb-outline';
-            el.style.cssText = `
-        position:absolute; overflow:hidden; pointer-events:none;
-        left:calc(${x * 100}% + ${G / 2}px); width:calc(${w * 100}% - ${G}px);
-        top:calc(${y * 100}% + ${G / 2}px); height:calc(${h * 100}% - ${G}px);
-        border:1px solid #3a3a3a; border-radius:4px; background:#141414;
-        display:flex; align-items:center; justify-content:center; font-size:0.7rem;
-    `;
-            const label = document.createElement('span');
-            label.textContent = k.label;
-            label.style.cssText = 'position:relative;z-index:1;color:#777;transition:color 0.08s;';
-
-            const cy = (y + h / 2) * GRID_ROWS;
-            for (const [, code, col, colSpan, row, rowSpan] of KB_KEYS) {
-                if (cy < row - 1 || cy >= row - 1 + rowSpan) continue;
-                const left = Math.max(x, (col - 1) / GRID_COLS);
-                const right = Math.min(x + w, (col - 1 + colSpan) / GRID_COLS);
-                if (right <= left) continue;
-                const slice = document.createElement('div');
-                slice.style.cssText = `
-        position:absolute; top:0; bottom:0; transition:background 0.08s;
-        left:${(left - x) / w * 100}%; width:${(right - left) / w * 100}%;
-    `;
-                el.appendChild(slice);
-                (zoneSlices[code] ||= []).push(slice);
-                const cx = x + w / 2;
-                if (cx >= left && cx < right) (zoneLabels[code] ||= []).push(label);
+        // Paint the light around the keys, their legends and the zone bars.
+        function drawZones() {
+            const { glow, keys, zones, cols, rows } = zoneBoard;
+            const light = document.createElement('canvas');
+            light.width = Math.round(cols * GLOW.cellsPerKey);
+            light.height = Math.round(rows * GLOW.cellsPerKey);
+            const lightCtx = light.getContext('2d');
+            const image = lightCtx.createImageData(light.width, light.height);
+            for (let j = 0, at = 0; j < light.height; j++) {
+                for (let i = 0; i < light.width; i++, at += 4) {
+                    const rgb = zoneLightAt(zoneBoard, (i + 0.5) / GLOW.cellsPerKey, (j + 0.5) / GLOW.cellsPerKey);
+                    image.data.set([...rgb, 255], at);
+                }
             }
-            el.appendChild(label);
-            return el;
+            lightCtx.putImageData(image, 0, 0);
+
+            // The light shows only in a rim around each key, not on the bare chassis.
+            const ctx = glow.getContext('2d');
+            const U = glow.width / cols, V = glow.height / rows, inset = GLOW.scale;
+            ctx.clearRect(0, 0, glow.width, glow.height);
+            ctx.save();
+            ctx.beginPath();
+            for (const k of keys) {
+                ctx.roundRect(k.x * U + inset, k.y * V + inset, k.w * U - 2 * inset, k.h * V - 2 * inset, 7 * GLOW.scale);
+            }
+            ctx.clip();
+            ctx.drawImage(light, 0, 0, glow.width, glow.height);
+            ctx.restore();
+
+            for (const k of keys) {
+                const rgb = zoneLightAt(zoneBoard, k.x + k.w / 2, k.y + k.h / 2);
+                const level = Math.max(...rgb) / 255;
+                k.cap.style.color = cssRgb(rgb.map(v => Math.min(255, 95 * (1 - level) + v * 1.1)));
+                k.cap.style.textShadow = level > 0.25 ? `0 0 6px ${cssRgb(rgb)}` : 'none';
+            }
+            for (const { code, bar } of zones) {
+                bar.style.borderTopColor = zoneColors[code] ? cssRgb(zoneColors[code]) : '#2a2a2a';
+            }
         }
 
-        function paintZoneKeys(code, background, labelColor) {
-            for (const slice of zoneSlices[code] || []) slice.style.background = background;
-            for (const label of zoneLabels[code] || []) label.style.color = labelColor;
-        }
-
-        // Color a zone tile: a light wash on the tile, the full color on the keys under it.
-        function applyZoneColor(stripEl, hex) {
-            const isOff = hex.toLowerCase() === '#000000';
-            stripEl.style.background = isOff ? 'transparent' : hex + '26';
-            stripEl.style.borderColor = isOff ? '#ffffff14' : hex + '99';
-            stripEl.style.boxShadow = 'none';
-            stripEl.style.color = isOff ? '#666' : '#ddd';
-            const code = parseInt(stripEl.dataset.code);
-            if (isOff) { paintZoneKeys(code, '#0a0a0a', '#666'); return; }
-            const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
-            paintZoneKeys(code, hex, (0.299 * r + 0.587 * g + 0.114 * b) > 140 ? '#111' : '#fff');
+        // Set a zone's color (null: unpainted); many changes in a row share one redraw.
+        function setZoneColor(code, hex) {
+            if (hex) zoneColors[code] = hexToRgb(hex);
+            else delete zoneColors[code];
+            if (zoneDrawQueued) return;
+            zoneDrawQueued = true;
+            requestAnimationFrame(() => { zoneDrawQueued = false; drawZones(); });
         }
 
         // Back to the unpainted look (keys and zone tiles alike).
@@ -1425,10 +1476,8 @@
             keyEl.style.outline = '';
             if (keyEl.classList.contains('zone-strip')) {
                 keyEl.style.background = 'transparent';
-                keyEl.style.borderColor = '#ffffff14';
-                keyEl.style.boxShadow = 'none';
-                keyEl.style.color = '#666';
-                paintZoneKeys(parseInt(keyEl.dataset.code), 'transparent', '#777');
+                keyEl.style.borderColor = 'transparent';
+                setZoneColor(parseInt(keyEl.dataset.code), null);
                 return;
             }
             keyEl.style.background = '#181818';
@@ -1458,7 +1507,7 @@
         }
 
         function applyKeyColor(keyEl, hex) {
-            if (keyEl.classList.contains('zone-strip')) { applyZoneColor(keyEl, hex); return; }
+            if (keyEl.classList.contains('zone-strip')) { setZoneColor(parseInt(keyEl.dataset.code), hex); return; }
             keyEl.style.background = hex;
             keyEl.style.borderColor = hex;
             // Glow effect
