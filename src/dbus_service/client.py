@@ -38,7 +38,8 @@ def error_from_reply(name: str, text: str) -> Exception:
         return UnknownModelError.from_message(text)
     if name in NOT_RUNNING:
         return OSError(f"spectrum-daemon is not available ({text}); "
-                       "install it with packaging/install.sh")
+                       "reinstall the legion-spectrum-control package or, for a manual "
+                       "install, run packaging/install.sh")
     return OSError(f"{name}: {text}")
 
 

@@ -222,3 +222,18 @@
   `select` is drawn with `appearance: none`, because WebKitGTK painted a
   light widget under the page's light text. Checked in WebKitGTK renders at
   900, 1280 and 1800 px (`C195`) and 1280 px (`C197`): no horizontal overflow.
+- Debian/Ubuntu package (branch `deb_package`): `packaging/build_deb.py`
+  builds `dist/legion-spectrum-control_<version>_all.deb` with `dpkg-deb`,
+  no root needed. It holds the code, a launcher per console script, the
+  D-Bus, polkit and systemd files and the desktop launcher. The code goes to
+  `/usr/lib/legion-spectrum-control`, not `dist-packages`: names such as
+  `utils` and `web` are too generic to share. The launchers use `python3 -I`,
+  since the daemon runs as root.
+- The package depends on Ubuntu 26.04's `python3-dbus-fast` 4.0.0 and
+  `python3-webview` 6.1, older than the ranges of the `daemon` and `desktop`
+  extras (5.2.0 and 6.2.1). The test suite passes against both sets, and the
+  packaged daemon, client and window were run with Ubuntu's versions on a
+  private bus. Not yet installed on a real system.
+- The "spectrum-daemon is not available" hint now names the package first:
+  running `packaging/install.sh` over an installed package would leave a unit
+  in `/etc` that overrides the packaged one.

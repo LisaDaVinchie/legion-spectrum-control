@@ -12,6 +12,8 @@
 - [Repository layout](#repository-layout)
   - [Package dependencies](#package-dependencies)
 - [Installation](#installation)
+  - [Debian and Ubuntu package (recommended)](#debian-and-ubuntu-package-recommended)
+  - [Manual installation (other distributions)](#manual-installation-other-distributions)
   - [1. Clone and create a virtual environment](#1-clone-and-create-a-virtual-environment)
   - [2. Install the project](#2-install-the-project)
   - [3. Check the device](#3-check-the-device)
@@ -93,7 +95,7 @@ legion-spectrum-control/
 ├── tests/                       # pytest suite, no hardware needed
 ├── .github/                     # CI workflow: pylint errors-only and pytest on Python 3.11 and 3.13
 ├── docs/                        # dated log of code changes
-├── packaging/                   # system files and installers for the D-Bus daemon and the desktop app
+├── packaging/                   # system files, installers and the `.deb` builder for the daemon and the desktop app
 ├── spectrum-web.service         # systemd unit that runs the web UI
 ├── screenshot.png               # screenshot of the web UI
 └── LICENSE                      # MIT license
@@ -120,7 +122,7 @@ Virtual environments (`venv/`), build output and local tooling (`.claude/`, `.vs
 | `tests/` | Unit tests for the CLI helpers, the effects, the HID helpers, the web preview, the models and the entry points; no device is touched (see [Testing](#testing)) |
 | `.github/` | `workflows/ci.yml`, which installs the project and runs `python -m pylint --errors-only src` and `python -m pytest` (see [Testing](#testing)) |
 | `docs/` | `logs.md`, the record of changes and decisions |
-| `packaging/` | `dbus/` (system bus policy and activation file), `polkit/` (the `control` action), `systemd/` (the hardened, D-Bus-activated unit) and `install.sh`, which installs or removes them as root; `desktop/` (launcher and icon) and `install-desktop.sh`, which installs them for the current user (see [Installation](#installation)) |
+| `packaging/` | `dbus/` (system bus policy and activation file), `polkit/` (the `control` action), `systemd/` (the hardened, D-Bus-activated unit) and `install.sh`, which installs or removes them as root; `desktop/` (launcher and icon) and `install-desktop.sh`, which installs them for the current user; `build_deb.py` and `debian/` (package metadata and maintainer scripts), which build the Debian/Ubuntu package with all of these (see [Installation](#installation)) |
 | `spectrum-web.service` | systemd unit that starts `/opt/legion-spectrum-control/venv/bin/spectrum-web` (see [Installation](#installation)) |
 <!-- END layout-table -->
 
@@ -183,6 +185,50 @@ flowchart TB
 ## Installation
 
 Requires **Python 3.11+**; CI runs on 3.11 and 3.13. Linux with USB HID access (root or udev rules) is required.
+
+On Ubuntu 26.04 and similar, use the Debian package. On other distributions, follow the [manual installation](#manual-installation-other-distributions).
+
+### Debian and Ubuntu package (recommended)
+
+The package installs the CLI, web UI, desktop app, daemon and app grid launcher, with dependencies from apt (`python3-webview` 6.1 or later, `python3-dbus-fast` 4.0 or later). There is no venv, nothing to compile, and using the app needs no sudo. It has been checked on Ubuntu 26.04 by a simulated install and by running the unpacked package, not yet by a real install.
+
+If you installed by hand before, first remove those files: they override the package's. Run this from your old clone, before installing the package (the uninstallers run afterwards would delete the package's own files).
+
+```bash
+packaging/install-desktop.sh --uninstall
+sudo packaging/install.sh --uninstall
+```
+
+If you created the `spectrum-ctl` symlink of manual step 2, remove it too, as it shadows `/usr/bin/spectrum-ctl`.
+
+```bash
+sudo rm /usr/local/bin/spectrum-ctl
+```
+
+Clone the repository and build the package; this needs only Python 3.11+ and `dpkg-deb`, without root. `--output DIR` changes the output folder from `dist/`.
+
+```bash
+git clone https://github.com/LisaDaVinchie/legion-spectrum-control.git && cd legion-spectrum-control
+python3 packaging/build_deb.py
+```
+
+Install it from the same folder, then open "Legion Spectrum Control" from the app grid.
+
+```bash
+sudo apt install ./dist/legion-spectrum-control_0.1.0_all.deb
+```
+
+To remove it again:
+
+```bash
+sudo apt remove legion-spectrum-control
+```
+
+The fan and temperature panel additionally needs the [hardware monitor](#5-optional-hardware-monitor) module.
+
+### Manual installation (other distributions)
+
+The numbered steps below install from a virtual environment.
 
 ### 1. Clone and create a virtual environment
 
@@ -297,7 +343,7 @@ sudo python3 -m cli.spectrum_ctl status
 sudo python3 -m web.spectrum_web
 ```
 
-With the daemon installed (Installation step 6) the lighting commands and the web UI need no sudo: run `python3 -m cli.spectrum_ctl status` or `python3 -m web.spectrum_web` from `src/`.
+With the daemon installed (by the package or manual step 6) the lighting commands and the web UI need no sudo: run `python3 -m cli.spectrum_ctl status` or `python3 -m web.spectrum_web` from `src/`.
 
 `keymap` prints the model name and its keys. It does not need the device, but without one it needs `LEGION_MODEL_PID` (`C197` or `C195`) and exits with an error naming the variable otherwise. The model registry documents it:
 
@@ -324,11 +370,11 @@ sudo spectrum-ctl rgb
 sudo spectrum-ctl stealth
 ```
 
-With the daemon installed (Installation step 6), drop `sudo` from these commands.
+With the daemon installed (by the package or manual step 6), drop `sudo` from these commands.
 
 ### Web UI
 
-The web UI runs on `http://localhost:5555` and provides:
+The web UI runs on `http://localhost:5555`, adapts its layout to the window width and provides:
 
 - **Status**: brightness slider, logo toggle (when the model has a logo), profile info
 - **Quick Presets**: one-click lighting modes (Lights On, All Off, Rainbow, White Keys, etc.)
@@ -344,17 +390,17 @@ Options of `spectrum-web`:
 | `--host` | `127.0.0.1` | Address to listen on (earlier versions listened on `0.0.0.0`) |
 | `--port` | `5555` | Port to listen on |
 
-With the daemon installed ([Installation](#6-optional-d-bus-daemon-work-in-progress) step 6), run it without sudo from the repository's venv:
+With the [package](#debian-and-ubuntu-package-recommended) installed, run `spectrum-web` without sudo. With the daemon from [manual step 6](#6-optional-d-bus-daemon-work-in-progress), run it from the repository's venv:
 
 ```bash
 venv/bin/spectrum-web
 ```
 
-Without the daemon, the page shows "spectrum-daemon is not available ... install it with packaging/install.sh". A non-loopback `--host` on the `dbus` backend prints a warning: the server then acts with the user's polkit rights for anyone who can reach it.
+Without the daemon, the page shows "spectrum-daemon is not available ... reinstall the legion-spectrum-control package or, for a manual install, run packaging/install.sh". A non-loopback `--host` on the `dbus` backend prints a warning: the server then acts with the user's polkit rights for anyone who can reach it.
 
 ### Desktop app
 
-`spectrum-desktop` starts the web server on 127.0.0.1 on a free port in the background, shows it in a native window and stops it when the window closes. Install it with [Installation](#7-optional-desktop-app) step 7, or run it directly from the repository's venv:
+`spectrum-desktop` starts the web server on 127.0.0.1 on a free port in the background, shows it in a native window and stops it when the window closes. The [package](#debian-and-ubuntu-package-recommended) installs it in the app grid. Otherwise install it with [manual step 7](#7-optional-desktop-app), or run it directly from the repository's venv:
 
 ```bash
 venv/bin/spectrum-desktop
@@ -365,11 +411,11 @@ venv/bin/spectrum-desktop
 | `--backend auto\|local\|dbus` | `auto` | As for `spectrum-web`: `auto` uses the daemon unless run as root |
 | `--debug` | off | Enable the web inspector |
 
-It needs no sudo when `spectrum-daemon` is installed (step 6); without it the page shows the "spectrum-daemon is not available" hint.
+It needs no sudo when `spectrum-daemon` is installed (by the package or manual step 6); without it the page shows the "spectrum-daemon is not available" hint.
 
 ### CLI reference
 
-Usage: `spectrum-ctl [--backend auto|local|dbus] <command>`. The lighting commands (`status`, `on`, `off`, `white`, `rgb`, `stealth`, `brightness`, `logo`, `preset`, `multi`, `keys`) run on a backend, as in `spectrum-web` and `spectrum-desktop`: `local` drives the hardware in-process and needs root, `dbus` asks `spectrum-daemon` and needs no root, and `auto` (the default) picks `local` as root and `dbus` otherwise. With the daemon installed ([Installation](#6-optional-d-bus-daemon-work-in-progress) step 6) run them without sudo, for example `spectrum-ctl white`; without the daemon and without root they print `ERROR: spectrum-daemon is not available ... install it with packaging/install.sh`.
+Usage: `spectrum-ctl [--backend auto|local|dbus] <command>`. The lighting commands (`status`, `on`, `off`, `white`, `rgb`, `stealth`, `brightness`, `logo`, `preset`, `multi`, `keys`) run on a backend, as in `spectrum-web` and `spectrum-desktop`: `local` drives the hardware in-process and needs root, `dbus` asks `spectrum-daemon` and needs no root, and `auto` (the default) picks `local` as root and `dbus` otherwise. With the daemon installed (by the [package](#debian-and-ubuntu-package-recommended) or [manual step 6](#6-optional-d-bus-daemon-work-in-progress)) run them without sudo, for example `spectrum-ctl white`; without the daemon and without root they print `ERROR: spectrum-daemon is not available ... reinstall the legion-spectrum-control package or, for a manual install, run packaging/install.sh`.
 
 `profile N`, `default N` and `info` always drive the device directly and need root (`sudo spectrum-ctl profile 2`); without root they say so. `keymap` needs neither the device nor root. Errors print `ERROR: <reason>` and exit with status 1.
 

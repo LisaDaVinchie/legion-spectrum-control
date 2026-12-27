@@ -40,7 +40,8 @@ def test_unknown_model_keeps_the_daemons_message():
 
 
 def test_daemon_not_running_names_the_installer():
-    assert "packaging/install.sh" in str(error_from_reply(ErrorType.SERVICE_UNKNOWN.value, "x"))
+    hint = str(error_from_reply(ErrorType.SERVICE_UNKNOWN.value, "x"))
+    assert "legion-spectrum-control package" in hint and "packaging/install.sh" in hint
 
 
 def test_client_is_a_spectrum_backend():

@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    py3compile -p legion-spectrum-control /usr/lib/legion-spectrum-control
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+        systemctl reload dbus || true
+        # After an upgrade, a daemon still running the old code.
+        systemctl try-restart legion-spectrum-daemon.service || true
+    fi
+    if [ -e /etc/systemd/system/legion-spectrum-daemon.service ]; then
+        echo "legion-spectrum-control: /etc/systemd/system/legion-spectrum-daemon.service," \
+             "from packaging/install.sh, overrides this package's unit. Remove that file," \
+             "then run: systemctl daemon-reload" >&2
+    fi
+fi

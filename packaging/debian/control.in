@@ -1,0 +1,12 @@
+Package: legion-spectrum-control
+Version: @VERSION@
+Architecture: all
+Maintainer: LisaDaVinchie <noreply@github.com>
+Section: utils
+Priority: optional
+Homepage: https://github.com/LisaDaVinchie/legion-spectrum-control
+Depends: python3 (>= 3.11), python3-dbus-fast (>= 4.0), python3-webview (>= 6.1), python3-gi, gir1.2-webkit2-4.1, polkitd, dbus, systemd
+Description: RGB lighting control for Lenovo Legion Gen 10 laptops
+ Desktop app, web UI and command line for the ITE 8258 Spectrum keyboard
+ controller. A D-Bus service, started on demand, reaches the hardware, so
+ none of them needs sudo.
