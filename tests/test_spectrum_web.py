@@ -78,6 +78,7 @@ def test_hovering_a_zone_previews_it_on_the_drawing_only():
     page = spectrum_web.HTML_PATH.read_text(encoding="utf-8")
     assert "addEventListener('mouseenter', () => setHoveredZone({" in page
     assert "addEventListener('mouseleave', () => setHoveredZone(null))" in page
+    assert ".kb-key:not(.zone-strip):hover {" in page   # no rectangle around the zone
     body = re.search(r"function setHoveredZone\(zone\) \{(.*?)\n        \}", page, re.S)
     assert body and "preview" not in body[1] and "zoneColors" not in body[1]
 

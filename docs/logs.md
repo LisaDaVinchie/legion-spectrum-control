@@ -294,3 +294,6 @@
   painted colors or the running effect. It never writes to the keyboard. The
   checkbox that lights the laptop is renamed from "Preview on hover" to
   "Preview on laptop".
+- Hovering a zone no longer draws a blue rectangle around it: its light and its
+  number, which turns white, show where the pointer is. Selected zones keep
+  their outline.
