@@ -289,3 +289,8 @@
   over dark keys, one color per sweep, as the keyboard does. `multi` and
   `preset` refuse more than four colors (`KeyboardModel.max_colors`), the
   most seen working, instead of leaving the keyboard black.
+- Hovering a zone on the 24-zone drawing now previews the light it would give
+  in the paint color, fan included (dark with the eraser), on top of the
+  painted colors or the running effect. It never writes to the keyboard. The
+  checkbox that lights the laptop is renamed from "Preview on hover" to
+  "Preview on laptop".

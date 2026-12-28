@@ -74,6 +74,14 @@ def test_hover_preview_is_off_by_default():
     assert checkbox and "checked" not in checkbox[0].replace("this.checked", "")
 
 
+def test_hovering_a_zone_previews_it_on_the_drawing_only():
+    page = spectrum_web.HTML_PATH.read_text(encoding="utf-8")
+    assert "addEventListener('mouseenter', () => setHoveredZone({" in page
+    assert "addEventListener('mouseleave', () => setHoveredZone(null))" in page
+    body = re.search(r"function setHoveredZone\(zone\) \{(.*?)\n        \}", page, re.S)
+    assert body and "preview" not in body[1] and "zoneColors" not in body[1]
+
+
 def test_get_sys_returns_the_sensors(server):
     url, _ = server
     assert _request(url + "/sys") == (200, {"ylogo": 1, "profile": "quiet"})

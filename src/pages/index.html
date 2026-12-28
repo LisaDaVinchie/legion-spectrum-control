@@ -683,7 +683,7 @@
                 <label style="color:var(--dim);font-size:0.75rem;display:flex;align-items:center;gap:0.4rem;margin-bottom:0.6rem;"
                     title="Light the key under the pointer on the laptop; your lighting returns when the pointer leaves">
                     <input type="checkbox" id="hover-preview" autocomplete="off" onchange="setHoverPreview(this.checked)">
-                    Preview on hover</label>
+                    Preview on laptop</label>
                 <div class="color-swatches" style="margin-bottom:0.4rem;">
                     <div class="swatch" style="background:#E63946" onclick="onPaintColorChange('#E63946')"
                         title="Crimson"></div>
@@ -1191,6 +1191,11 @@
             } catch (e) { }
         }
 
+        // The color a click-and-apply would give the key under the pointer.
+        function hoverColor() {
+            return eraserMode ? '#000000' : document.getElementById('paint-color').value;
+        }
+
         function buildFullHWState(extraCode, extraColor) {
             // Merge locked keyColors + the hovered key into one state for HID
             const state = {};
@@ -1225,8 +1230,7 @@
             key.addEventListener('mouseenter', (e) => {
                 if (e.buttons === 1) { toggleSelect(key); }
                 else if (hoverPreview) {
-                    const c = eraserMode ? '#000000' : document.getElementById('paint-color').value;
-                    previewHW(buildFullHWState(parseInt(key.dataset.code), c));
+                    previewHW(buildFullHWState(parseInt(key.dataset.code), hoverColor()));
                 }
             });
             return key;
@@ -1341,6 +1345,7 @@
         const ZONE_BAND = 20;    // height of the zone numbers' band, px
         let zoneColors = {};     // zone keycode -> [r, g, b], painted zones only
         let zoneBoard = null;    // what drawZones() redraws, set by buildZonedKeyboard()
+        let hoveredZone = null;  // {code, rgb} shown over zoneColors, drawing only
         let zoneDrawQueued = false;
 
         const hexToRgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
@@ -1419,6 +1424,7 @@
             drawChassis(chassis, keys, cols, rows);
             zoneBoard = makeZoneBoard({ light, keys, zones, cols, rows });
             zoneColors = {};
+            hoveredZone = null;
 
             const over = document.createElement('div');
             over.style.cssText = `
@@ -1430,6 +1436,8 @@
                 const el = makeKeyEl('', code, 1);
                 el.classList.add('zone-strip');
                 el.title = 'Zone ' + label;
+                el.addEventListener('mouseenter', () => setHoveredZone({ code, rgb: hexToRgb(hoverColor()) }));
+                el.addEventListener('mouseleave', () => setHoveredZone(null));
                 el.style.width = '';
                 el.style.flexShrink = '';
                 el.style.gridColumn = `${col} / span ${colSpan}`;
@@ -1481,7 +1489,7 @@
         // Paint the light around the keys, their legends and the zone bars.
         function drawZones() {
             const { keys, zones, ctx, image, weights } = zoneBoard;
-            const colors = zones.map(zone => zoneColors[zone.code]);
+            const colors = zones.map(({ code }) => shownZoneColor(code));
             const data = image.data;
             for (let at = 0, w = 0; at < data.length; at += 4, w += zones.length) {
                 const rgb = mixZones(colors, weights, w);
@@ -1495,15 +1503,31 @@
                 k.cap.style.color = cssRgb(rgb.map(v => Math.min(255, 95 * (1 - level) + v * 1.1)));
                 k.cap.style.textShadow = level > 0.25 ? `0 0 6px ${cssRgb(rgb)}` : 'none';
             }
-            for (const { code, bar } of zones) {
-                bar.style.borderTopColor = zoneColors[code] ? cssRgb(zoneColors[code]) : '#2a2a2a';
-            }
+            zones.forEach(({ bar }, z) => {
+                bar.style.borderTopColor = colors[z] ? cssRgb(colors[z]) : '#2a2a2a';
+            });
         }
 
-        // Set a zone's [r, g, b] (null: unpainted); many changes in a row share one redraw.
+        // A zone's color on the drawing: the hover preview hides the painted one.
+        function shownZoneColor(code) {
+            return hoveredZone && hoveredZone.code === code ? hoveredZone.rgb : zoneColors[code];
+        }
+
+        // Preview a zone's light on the drawing (null: end the preview).
+        function setHoveredZone(zone) {
+            hoveredZone = zone;
+            queueZoneDraw();
+        }
+
+        // Set a zone's [r, g, b] (null: unpainted).
         function setZoneColor(code, rgb) {
             if (rgb) zoneColors[code] = rgb;
             else delete zoneColors[code];
+            queueZoneDraw();
+        }
+
+        // Redraw on the next frame; many changes in a row share one redraw.
+        function queueZoneDraw() {
             if (zoneDrawQueued) return;
             zoneDrawQueued = true;
             requestAnimationFrame(() => { zoneDrawQueued = false; drawZones(); });

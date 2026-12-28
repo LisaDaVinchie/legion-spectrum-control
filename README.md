@@ -389,7 +389,8 @@ The web UI runs on `http://localhost:5555`, adapts its layout to the window widt
 - **Multi-Zone Builder**: independent effect/color per zone
 - **Model limits**: on the 24-zone model the page hides the Rain, Ripple and Type effects and the buttons that start them
 - **Effects on the drawing**: on both models, quick presets, custom and multi-zone effects animate on the keyboard drawing. These are look-alikes, not in step with the keyboard, because the firmware reports nothing back; Type and Ripple (Pro 7) react to made-up key presses, and the drawing is dark on page load since the current effect is unknown
-- **Preview on hover**: a checkbox by the paint controls, off by default, that lights the key under the pointer on the laptop; the last applied lighting returns when the pointer leaves the keyboard
+- **Zone hover preview**: on the 24-zone model, hovering a zone shows on the drawing the light it would get in the paint color (dark with the eraser), without sending anything to the keyboard
+- **Preview on laptop**: a checkbox by the paint controls, off by default, that lights the key under the pointer on the laptop; the last applied lighting returns when the pointer leaves the keyboard
 
 Options of `spectrum-web`:
 
