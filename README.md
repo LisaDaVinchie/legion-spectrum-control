@@ -51,7 +51,7 @@ The zones of the 24-zone model are 24 equal-width columns, left to right, as oth
 
 Every other Linux RGB tool for Legion laptops tops out at 4-zone control. On the Pro 7 the Gen 10 Spectrum hardware supports **individual key addressing**, with 101 keys, 28 perimeter accent LEDs and the lid logo all independently controllable. This project is the first and only open-source implementation of that protocol on Linux.
 
-The web UI and the CLI adapt to the detected model: the UI draws its keyboard, zones, presets and calibration from the `GET /model` endpoint, and hides the perimeter and logo controls and the key-specific presets (FPS, MOBA, MMO, Racing, creative-app) when the model lacks them. On the 24-zone model the CLI presets (`white`, `rgb`, `stealth`, `on`) skip the zones it lacks, and `logo` exits with an error.
+The web UI and the CLI adapt to the detected model: the UI draws its keyboard, zones, presets and calibration from the `GET /model` endpoint, and hides the perimeter and logo controls and the key-specific presets (FPS, MOBA, MMO, Racing, creative-app) when the model lacks them. On the 24-zone model the CLI presets (`white`, `rgb`, `stealth`, `lava`, `on`) skip the zones it lacks, and `logo` exits with an error.
 
 Features (availability depends on the model):
 
@@ -115,7 +115,7 @@ Virtual environments (`venv/`), build output and local tooling (`.claude/`, `.vs
 | `src/dbus_service/` | `spectrum_daemon.py` owns `io.github.lisadavinchie.LegionSpectrum1` on the system bus; `service.py` holds the method table, argument checks and polkit gate, `authorizer.py` asks polkit, `bus.py` dispatches the calls and serves the introspection XML, and `client.py` holds `DBusBackend`, the unprivileged client the web UI uses without root |
 | `src/utils/commands/` | `dispatch.py` maps each command (`status`, `brightness`, `logo`, `multi`, `preset`, `keys`, the quick presets) to typed `SpectrumBackend` calls for the CLI and the web UI; `lighting.py` reports the effects a command set, for the web UI's drawing; `selection.py` picks the backend (in-process as root, `spectrum-daemon` otherwise) for the CLI, the web UI and the desktop app |
 | `src/utils/backend/` | `base.py` defines `SpectrumBackend`; `local.py` implements it in-process (needs root) on top of `sysfs.py` (platform LEDs, fans, temperatures), `hid_preview.py` (static keys and effect groups) and `model_payload.py` (the model layout as JSON) |
-| `src/effects/` | `builder.py` builds and sends effect packets, `commands.py` holds the effect names and the `preset` / `multi` / `keys` commands, and `presets.py` the quick presets (`white`, `rgb`, `stealth`, lights on and off) |
+| `src/effects/` | `builder.py` builds and sends effect packets, `commands.py` holds the effect names and the `preset` / `multi` / `keys` commands, `presets.py` the quick presets (`white`, `rgb`, `stealth`, `lava`, lights on and off) and `waves.py` the every-key-lit wave that `lava` uses on 24 zones |
 | `src/models/` | `base.py` defines `Key` and `KeyboardModel`, one module per supported laptop describes its keys and zones, and `registry.py` picks the model for the detected USB product id |
 | `src/pages/` | The single-page web UI (`index.html`), shipped as package data |
 | `src/utils/` | Shared helpers: the supported USB ids (`constants.py`), opening the HID device and writing reports (`hid_helpers.py`), the protocol operations such as brightness and profile (`protocol_operations.py`), the key lookup and keymap formatting (`cli_helpers.py`) and the `status` / `info` checks (`checks.py`) |
@@ -424,7 +424,7 @@ It needs no sudo when `spectrum-daemon` is installed (by the package or manual s
 
 ### CLI reference
 
-Usage: `spectrum-ctl [--backend auto|local|dbus] <command>`. The lighting commands (`status`, `on`, `off`, `white`, `rgb`, `stealth`, `brightness`, `logo`, `preset`, `multi`, `keys`) run on a backend, as in `spectrum-web` and `spectrum-desktop`: `local` drives the hardware in-process and needs root, `dbus` asks `spectrum-daemon` and needs no root, and `auto` (the default) picks `local` as root and `dbus` otherwise. With the daemon installed (by the [package](#debian-and-ubuntu-package-recommended) or [manual step 6](#6-optional-d-bus-daemon-work-in-progress)) run them without sudo, for example `spectrum-ctl white`; without the daemon and without root they print `ERROR: spectrum-daemon is not available ... reinstall the legion-spectrum-control package or, for a manual install, run packaging/install.sh`.
+Usage: `spectrum-ctl [--backend auto|local|dbus] <command>`. The lighting commands (`status`, `on`, `off`, `white`, `rgb`, `stealth`, `lava`, `brightness`, `logo`, `preset`, `multi`, `keys`) run on a backend, as in `spectrum-web` and `spectrum-desktop`: `local` drives the hardware in-process and needs root, `dbus` asks `spectrum-daemon` and needs no root, and `auto` (the default) picks `local` as root and `dbus` otherwise. With the daemon installed (by the [package](#debian-and-ubuntu-package-recommended) or [manual step 6](#6-optional-d-bus-daemon-work-in-progress)) run them without sudo, for example `spectrum-ctl white`; without the daemon and without root they print `ERROR: spectrum-daemon is not available ... reinstall the legion-spectrum-control package or, for a manual install, run packaging/install.sh`.
 
 `profile N`, `default N` and `info` always drive the device directly and need root (`sudo spectrum-ctl profile 2`); without root they say so. `keymap` needs neither the device nor root. Errors print `ERROR: <reason>` and exit with status 1.
 
@@ -440,6 +440,7 @@ QUICK PRESETS:
   white                           White keyboard, perimeter off
   rgb                             Rainbow wave on all zones
   stealth                         All lights completely off
+  lava                            Red to amber wave on the keyboard, perimeter off
 
 PRESETS (apply to zones):
   preset EFFECT [ZONES] [COLORS] [--speed 1-3] [--dir up|down|left|right]
@@ -468,7 +469,7 @@ KEY GROUPS (run `keymap` for the detected model's):
   Legion 5:  arrows (zones 16-18), numpad (zones are named 0..23)
 ```
 
-The waves (`rainbow-wave`, `color-wave`) run left to right unless `--dir` is given. On the 24-zone model, `preset` and `multi` refuse `rain`, `ripple` and `type` with an error before writing anything.
+The waves (`rainbow-wave`, `color-wave`) run left to right unless `--dir` is given. On the 24-zone model, `color-wave` lights only 2 or 3 zones at a time and `rainbow-wave` ignores the colors it is given, so `lava` there is a dark red, orange and amber wave with every key lit, built from three `color-change` groups. On the Pro 7 it is a red and orange `color-wave`. `preset` and `multi` on the 24-zone model refuse `rain`, `ripple` and `type` with an error before writing anything.
 
 ### Linux driver setup (Gen 10)
 

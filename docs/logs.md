@@ -273,3 +273,16 @@
   offer them there, and `multi` and `preset` refuse them. Ripple itself was
   not tried. Imitating them by resending colors was rejected, since each
   write may wear the controller's flash.
+
+## 2026-12-28
+
+- Lava Keys, tried on the 24-zone keyboard: `color-wave` lights only 2 or 3
+  zones at a time, one color per sweep (four colors work, six leave the
+  keyboard black, five not tried), and `rainbow-wave` ignores the colors it
+  is given. The new `lava` preset builds the wave from `color-change`
+  instead (`effects/waves.py`): blocks of 6 zones, each one color behind the
+  block on its left, which stay in step on the laptop and need one write.
+  Colors have little green, since orange and yellow at full strength looked
+  mostly yellow. Models say so with `narrow_color_wave`; the Pro 7 keeps
+  `color-wave`. The drawing gets the keycodes of each block. It still shows
+  `color-wave` itself with every key lit, unlike the 24-zone keyboard.

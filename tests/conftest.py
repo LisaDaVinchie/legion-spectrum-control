@@ -10,6 +10,7 @@ class FakeBackend(SpectrumBackend):  # pylint: disable=too-many-public-methods
 
     def __init__(self):
         self.calls = []
+        self.pid = "C197"
         self.model_error = None
         self.raise_error = None
         self.status = {"brightness": 5, "profile": 2, "logo": True}
@@ -22,7 +23,7 @@ class FakeBackend(SpectrumBackend):  # pylint: disable=too-many-public-methods
     def model(self):
         if self.model_error:
             raise self.model_error
-        return {"pid": "C197"}
+        return {"pid": self.pid}
 
     def sensors(self):
         return {"ylogo": 1, "profile": "quiet"}

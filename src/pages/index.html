@@ -470,7 +470,7 @@
                 <button class="btn" data-requires-zone="perimeter" onclick="run('multi keyboard:static:white perimeter:static:red')">White + Red
                     Edge</button>
                 <button class="btn" onclick="run('multi keyboard:rain:cyan perimeter:static:off')">Cyan Rain</button>
-                <button class="btn" onclick="run('multi keyboard:color-wave:red,orange perimeter:static:off')">Lava
+                <button class="btn" onclick="run('lava')">Lava
                     Keys</button>
                 <button class="btn" data-requires-zone="perimeter" onclick="run('multi keyboard:static:off perimeter:rainbow-wave')">Edge
                     Rainbow</button>
@@ -1609,6 +1609,7 @@
         };
 
         // Show the effects a command set: [{zone, effect, colors, speed, direction, clockwise}].
+        // An effect with 'keys' covers only those keycodes of its zone.
         function showEffects(effects) {
             if (!MODEL) return;
             stopEffects();
@@ -1617,14 +1618,14 @@
             const leds = [...document.querySelectorAll('.kb-key')].map(el => {
                 const box = el.getBoundingClientRect();
                 return {
-                    el, zone: zoneOf.get(parseInt(el.dataset.code)),
+                    el, code: parseInt(el.dataset.code), zone: zoneOf.get(parseInt(el.dataset.code)),
                     x: (box.left + box.width / 2 - board.left) / board.width,
                     y: (box.top + box.height / 2 - board.top) / board.height,
                 };
             });
             shownLayers = effects.map(e => ({
                 ...e, look: EFFECT_LOOKS[e.effect] || EFFECT_LOOKS['static'],
-                leds: leds.filter(led => led.zone === e.zone),
+                leds: leds.filter(led => e.keys ? e.keys.includes(led.code) : led.zone === e.zone),
             }));
             const lit = new Set(shownLayers.flatMap(layer => layer.leds));
             leds.filter(led => !lit.has(led)).forEach(led => showLed(led.el, [0, 0, 0]));

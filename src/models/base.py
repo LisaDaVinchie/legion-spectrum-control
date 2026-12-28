@@ -95,8 +95,9 @@ class Backdrop:
     keys: list[KeyOutline]
 
 
+# Also a plain data record: every field is one fact about the laptop.
 @dataclass(frozen=True)
-class KeyboardModel:
+class KeyboardModel:  # pylint: disable=too-many-instance-attributes
     """Everything needed to talk to and visualize one laptop's lighting hardware."""
     pid: str                        # USB product ID, e.g. 'C195'
     display_name: str               # e.g. 'Legion 5 15IRX10'
@@ -106,6 +107,7 @@ class KeyboardModel:
     grid_rows: int = 0
     backdrop: Backdrop | None = None   # key outlines under zone tiles, if zoned
     unsupported_effects: frozenset[str] = frozenset()  # effect names the firmware cannot run
+    narrow_color_wave: bool = False    # color-wave lights a few LEDs at a time, the rest stay dark
 
     def __post_init__(self):
         names = [k.name for k in self.keys]

@@ -89,6 +89,7 @@ QUICK PRESETS:
   white                           White keyboard, no perimeter
   rgb                             Rainbow wave on everything
   stealth                         All lights completely off
+  lava                            Red to amber wave on the keyboard
 
 BACKEND (optional, before the command):
   --backend auto|local|dbus       local: drive the device directly (needs root);

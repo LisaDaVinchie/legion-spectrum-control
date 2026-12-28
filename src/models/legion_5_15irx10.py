@@ -120,4 +120,5 @@ MODEL = KeyboardModel(
     grid_rows=1,
     backdrop=BACKDROP,
     unsupported_effects=_UNSUPPORTED_EFFECTS,
+    narrow_color_wave=True,  # 2 or 3 zones, seen on the author's laptop
 )

@@ -140,7 +140,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             command = body.get('cmd', '')
             answer = {'ok': True, 'output': run_command(self.backend, command)}
-            effects = lighting_of(command)
+            effects = lighting_of(self.backend, command)
             if effects is not None:
                 answer['effects'] = effects  # for the page's drawing
             self._send_json(answer)
