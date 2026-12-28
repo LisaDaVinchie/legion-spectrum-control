@@ -82,6 +82,7 @@ def test_web_payload_has_no_perimeter_or_logo_and_a_backdrop():
     assert payload["zones"] == [ZONE_KEYBOARD]
     assert len(payload["keys"]) == 24
     assert payload["unsupported_effects"] == ["rain", "ripple", "type"]
+    assert payload["narrow_color_wave"] is True
     esc = payload["backdrop"]["keys"][0]
     assert payload["backdrop"]["unit"] == 100
     assert esc == {"label": "Esc", "col": 1, "col_span": 96, "row": 1, "row_span": 70}

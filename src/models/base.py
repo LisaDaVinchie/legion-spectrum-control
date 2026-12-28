@@ -108,6 +108,7 @@ class KeyboardModel:  # pylint: disable=too-many-instance-attributes
     backdrop: Backdrop | None = None   # key outlines under zone tiles, if zoned
     unsupported_effects: frozenset[str] = frozenset()  # effect names the firmware cannot run
     narrow_color_wave: bool = False    # color-wave lights a few LEDs at a time, the rest stay dark
+    max_colors: dict[str, int] = field(default_factory=dict)  # effect name -> most colors it takes
 
     def __post_init__(self):
         names = [k.name for k in self.keys]

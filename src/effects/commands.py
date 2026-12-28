@@ -185,19 +185,24 @@ def cmd_preset(dev, model, name, zones, colors, *,  # pylint: disable=too-many-a
     send_effects(dev, profile, effects)
 
 
-def _check_supported(model: KeyboardModel, effect_names: list[str]) -> None:
-    """Raise ValueError if the model's firmware cannot run one of the effects."""
-    for name in effect_names:
+def _check_supported(model: KeyboardModel, zone_specs: list[tuple]) -> None:
+    """Raise ValueError if the model's firmware cannot run one of cmd_multi's zone specs."""
+    for _zone, name, colors, *_ in zone_specs:
         if name in model.unsupported_effects:
             raise ValueError(f"The {model.display_name} keyboard cannot run '{name}'")
+        limit = model.max_colors.get(name)
+        if limit is not None and len(colors) > limit:
+            raise ValueError(f"'{name}' takes at most {limit} colors on the "
+                             f"{model.display_name} keyboard, got {len(colors)}")
 
 
 def cmd_multi(dev, model, zone_specs):
     """Apply different effects/colors to different zones at once.
     zone_specs is a list of (zone, effect_name, colors, speed, direction, clockwise).
-    Raises ValueError, before any write, for an effect the model cannot run.
+    Raises ValueError, before any write, for an effect or a number of colors
+    the model cannot run.
     """
-    _check_supported(model, [effect_name for _zone, effect_name, *_ in zone_specs])
+    _check_supported(model, zone_specs)
     profile = get_profile(dev)
     effects = []
     effect_no = 1

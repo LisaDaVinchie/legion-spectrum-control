@@ -284,5 +284,8 @@
   block on its left, which stay in step on the laptop and need one write.
   Colors have little green, since orange and yellow at full strength looked
   mostly yellow. Models say so with `narrow_color_wave`; the Pro 7 keeps
-  `color-wave`. The drawing gets the keycodes of each block. It still shows
-  `color-wave` itself with every key lit, unlike the 24-zone keyboard.
+  `color-wave`. The drawing gets the keycodes of each block.
+- `color-wave` on the 24-zone model: the drawing shows a band of 2 or 3 zones
+  over dark keys, one color per sweep, as the keyboard does. `multi` and
+  `preset` refuse more than four colors (`KeyboardModel.max_colors`), the
+  most seen working, instead of leaving the keyboard black.

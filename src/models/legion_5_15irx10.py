@@ -111,6 +111,10 @@ _GROUPS = {
 # (LenovoLegionToolkit-Team fork) hides these three on 24-zone keyboards.
 _UNSUPPORTED_EFFECTS = frozenset({'rain', 'ripple', 'type'})
 
+# On the author's laptop color-wave runs with four colors and leaves the
+# keyboard black with six; five were not tried.
+_MAX_COLORS = {'color-wave': 4}
+
 MODEL = KeyboardModel(
     pid='C195',
     display_name='Legion 5 Gen 10 15IRX10',
@@ -121,4 +125,5 @@ MODEL = KeyboardModel(
     backdrop=BACKDROP,
     unsupported_effects=_UNSUPPORTED_EFFECTS,
     narrow_color_wave=True,  # 2 or 3 zones, seen on the author's laptop
+    max_colors=_MAX_COLORS,
 )

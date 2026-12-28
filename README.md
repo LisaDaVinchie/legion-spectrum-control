@@ -469,7 +469,7 @@ KEY GROUPS (run `keymap` for the detected model's):
   Legion 5:  arrows (zones 16-18), numpad (zones are named 0..23)
 ```
 
-The waves (`rainbow-wave`, `color-wave`) run left to right unless `--dir` is given. On the 24-zone model, `color-wave` lights only 2 or 3 zones at a time and `rainbow-wave` ignores the colors it is given, so `lava` there is a dark red, orange and amber wave with every key lit, built from three `color-change` groups. On the Pro 7 it is a red and orange `color-wave`. `preset` and `multi` on the 24-zone model refuse `rain`, `ripple` and `type` with an error before writing anything.
+The waves (`rainbow-wave`, `color-wave`) run left to right unless `--dir` is given. On the 24-zone model, `color-wave` lights only 2 or 3 zones at a time, takes at most four colors (more is an error) and `rainbow-wave` ignores the colors it is given, so `lava` there is a dark red, orange and amber wave with every key lit, built from three `color-change` groups. On the Pro 7 it is a red and orange `color-wave`. `preset` and `multi` on the 24-zone model refuse `rain`, `ripple` and `type` with an error before writing anything.
 
 ### Linux driver setup (Gen 10)
 

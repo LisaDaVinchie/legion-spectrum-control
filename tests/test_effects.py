@@ -79,6 +79,18 @@ def test_multi_rejects_effects_the_model_cannot_run(sent, effect):
     assert len(sent) == 1
 
 
+def test_multi_rejects_more_colors_than_the_model_takes(sent):
+    def specs(count):
+        return [("keyboard", "color-wave", [(255, 0, 0)] * count, 2, 0, 0)]
+
+    with pytest.raises(ValueError, match="'color-wave' takes at most 4 colors .* got 5"):
+        cmd_multi(None, LEGION_5, specs(5))
+    assert not sent
+    cmd_multi(None, LEGION_5, specs(4))
+    cmd_multi(None, PRO7, specs(5))
+    assert len(sent) == 2
+
+
 def test_parse_zone_spec_defaults_and_full_form():
     assert parse_zone_spec("Keyboard:Static") == ("keyboard", "static", [], 2, 0, 0)
     assert parse_zone_spec("logo:color-pulse:red,#0000ff:3") == (

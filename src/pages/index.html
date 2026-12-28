@@ -1548,6 +1548,16 @@
             return direction === DIRECTION.left ? led.x : -led.x;
         }
 
+        // color-wave where MODEL.narrow_color_wave: a band crosses the dark keyboard, one color per sweep.
+        const BAND_WIDTH = 2.5 / 24;     // of the keyboard: 2 or 3 of its 24 zones
+        function bandColor(layer, led, t) {
+            const backwards = [DIRECTION.up, DIRECTION.left].includes(layer.direction);
+            const along = (backwards ? 1 : 0) - wavePosition(layer, led);   // 0 where the wave starts, 1 where it ends
+            const sweep = Math.floor(t), center = (t - sweep) * (1 + BAND_WIDTH) - BAND_WIDTH / 2;
+            if (Math.abs(along - center) > BAND_WIDTH / 2) return [0, 0, 0];
+            return layer.colors.length ? layer.colors[sweep % layer.colors.length] : hueRgb(sweep * 0.38);
+        }
+
         // Keep the recent sparks (drops, key presses) of a layer, adding perSecond on average.
         function updateSparks(layer, t, perSecond, life) {
             layer.sparks = (layer.sparks || []).filter(s => t - s.start < life);
@@ -1591,6 +1601,7 @@
             },
             'color-wave': {
                 color: (layer, led, t) => {
+                    if (MODEL.narrow_color_wave) return bandColor(layer, led, t / 4);
                     const colors = layer.colors.length === 1 ? [layer.colors[0], [0, 0, 0]] : layer.colors;
                     return loopColor(colors, wavePosition(layer, led) + t / 4);
                 },

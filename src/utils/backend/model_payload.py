@@ -30,6 +30,7 @@ def model_payload(model: KeyboardModel) -> dict:
         'zones': [zone for zone in model.zone_codes if zone != ZONE_ALL],
         'groups': dict(model.groups),
         'unsupported_effects': sorted(model.unsupported_effects),
+        'narrow_color_wave': model.narrow_color_wave,
         'keys': [
             {
                 'name': k.name,

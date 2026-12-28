@@ -30,6 +30,7 @@ def test_per_key_model_has_no_backdrop():
 
 def test_per_key_model_runs_every_effect():
     assert mp.model_payload(PRO7)['unsupported_effects'] == []
+    assert mp.model_payload(PRO7)['narrow_color_wave'] is False
 
 
 def test_label_defaults_to_name():
